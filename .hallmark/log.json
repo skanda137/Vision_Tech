@@ -1,0 +1,25 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "console",
+  "axes": "dark/grotesk-sans/chromatic-amber",
+  "hero": "none",
+  "nav": "top bar, wordmark and two tabs",
+  "footer": "none",
+  "imagery": "product",
+  "photos": [],
+  "entry": "web/src/styles/app.css",
+  "sections": [
+   "student: question list, answer form, diagnosis trail, follow-up",
+   "teacher: source switch, class form, stats, bars, teaching action, table"
+  ],
+  "signature": "student sentence with verified evidence marked under a large verdict",
+  "waived": [
+   "72"
+  ],
+  "prompt": "Misconception Radar physics reasoning tool",
+  "date": "2026-12-22",
+  "mode": "build"
+ }
+]

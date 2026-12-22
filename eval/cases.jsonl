@@ -1,0 +1,25 @@
+{"question_id": "probe-engine-off", "answer": "It stays at 3 km/s because no net force acts on it, so it does not accelerate.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "probe-engine-off", "answer": "It keeps going at 3 km/s because there is no gravity in space to slow it down.", "reasoning": "misconception", "answer_correct": true, "misconception_id": "no-gravity-in-space"}
+{"question_id": "probe-engine-off", "answer": "It slows down and stops because the engine is no longer pushing it.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "motion-needs-force"}
+{"question_id": "probe-engine-off", "answer": "Stays the same.", "reasoning": "unclear", "answer_correct": true, "misconception_id": null}
+{"question_id": "ball-at-top", "answer": "Its weight, downward. Gravity still acts even though the ball is momentarily at rest.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "ball-at-top", "answer": "Zero, because the ball has stopped at the top so there is no force on it.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "zero-velocity-zero-force"}
+{"question_id": "ball-at-top", "answer": "Zero.", "reasoning": "unclear", "answer_correct": false, "misconception_id": null}
+{"question_id": "ball-at-top", "answer": "There is still an upward force from the throw, but it equals gravity at the top so they balance.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "motion-needs-force"}
+{"question_id": "vacuum-drop", "answer": "They land together. The bowling ball has more weight but also more mass, so the acceleration is the same.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "vacuum-drop", "answer": "The bowling ball lands first because it is heavier and gravity pulls harder on it.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "heavier-falls-faster"}
+{"question_id": "vacuum-drop", "answer": "Same time.", "reasoning": "unclear", "answer_correct": true, "misconception_id": null}
+{"question_id": "truck-car", "answer": "The forces are equal and opposite. It is a Newton's third law pair; the car just has less mass so it accelerates more.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "truck-car", "answer": "The truck, because it is heavier so it hits harder.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "bigger-object-bigger-force"}
+{"question_id": "truck-car", "answer": "The truck exerts more force because it is moving faster and has more momentum.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "bigger-object-bigger-force"}
+{"question_id": "horse-cart", "answer": "The two forces act on different objects, so they don't cancel. The ground pushes the horse forward more than the cart pulls it back.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "horse-cart", "answer": "The horse pulls a little harder than the cart pulls back, otherwise the forces would cancel and nothing would move.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "pair-forces-cancel"}
+{"question_id": "horse-cart", "answer": "They can't, the forces cancel out.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "pair-forces-cancel"}
+{"question_id": "space-station", "answer": "Yes, gravity is still about 90% as strong there. They float because they and the station are in free fall together.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "space-station", "answer": "No, there is no gravity in space, which is why they float.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "no-gravity-in-space"}
+{"question_id": "space-station", "answer": "Yes there is some gravity, but it is tiny because there is no air up there for it to act through.", "reasoning": "misconception", "answer_correct": true, "misconception_id": "no-gravity-in-space"}
+{"question_id": "puck-on-ice", "answer": "Zero, because constant velocity means zero acceleration.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "puck-on-ice", "answer": "Zero.", "reasoning": "unclear", "answer_correct": true, "misconception_id": null}
+{"question_id": "puck-on-ice", "answer": "There is a small forward force keeping it moving at that speed.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "force-equals-velocity"}
+{"question_id": "curved-tube", "answer": "It goes in a straight line because nothing pushes it sideways once it leaves the tube.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
+{"question_id": "curved-tube", "answer": "It keeps curving for a while because it was moving in a curve, then straightens out.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "curved-path-memory"}

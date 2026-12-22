@@ -1,0 +1,213 @@
+import { useRef, useState } from 'react';
+import type { Content, Diagnosis } from './api';
+import { ApiError, diagnose, misconceptionName, VERDICT_LABEL, verdictOf } from './api';
+import { Marked, Skeleton } from './components';
+
+const MAX_CHARS = 600;
+const MAX_ATTEMPTS = 3;
+
+type Attempt = { asked: string | null; answer: string; diagnosis: Diagnosis };
+
+export function Student({ content, questionId, onQuestion }: {
+  content: Content;
+  questionId: string;
+  onQuestion: (id: string) => void;
+}) {
+  const question = content.questions.find((q) => q.id === questionId) ?? content.questions[0];
+  const [answer, setAnswer] = useState('');
+  const [followAnswer, setFollowAnswer] = useState('');
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useRef(0);
+
+  async function send(asked: string | null, text: string) {
+    const id = ++run.current;
+    setPending(true);
+    setError(null);
+    try {
+      const diagnosis = await diagnose({
+        question_id: question.id,
+        answer: asked ? attempts[0].answer : text,
+        ...(asked ? { follow_up_question: asked, follow_up_answer: text } : {}),
+      });
+      if (id !== run.current) return;
+      setAttempts((prev) => (asked ? [...prev, { asked, answer: text, diagnosis }] : [{ asked: null, answer: text, diagnosis }]));
+      setFollowAnswer('');
+    } catch (e) {
+      if (id !== run.current) return;
+      setError(e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      if (id === run.current) setPending(false);
+    }
+  }
+
+  const last = attempts.at(-1);
+  const followUp = last?.diagnosis.follow_up ?? null;
+  const canFollow = followUp !== null && attempts.length < MAX_ATTEMPTS;
+
+  return (
+    <div className="student">
+      <nav className="qlist" aria-label="Questions">
+        <h2 className="qlist__head">Questions</h2>
+        <ol>
+          {content.questions.map((q, i) => (
+            <li key={q.id}>
+              <button
+                type="button"
+                className="qlist__item"
+                aria-current={q.id === question.id ? 'true' : undefined}
+                onClick={() => onQuestion(q.id)}
+              >
+                <span className="qlist__n measured">{String(i + 1).padStart(2, '0')}</span>
+                <span className="qlist__topic">{q.topic}</span>
+                <span className="qlist__prompt">{q.prompt}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <div className="work">
+        <form
+          className="panel ask"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (answer.trim()) send(null, answer.trim());
+          }}
+        >
+          <p className="ask__topic">{question.topic}</p>
+          <p className="ask__prompt">{question.prompt}</p>
+          <label className="field-label" htmlFor="answer">Your answer, and why</label>
+          <textarea
+            id="answer"
+            name="answer"
+            rows={4}
+            maxLength={MAX_CHARS}
+            value={answer}
+            placeholder="Give the answer, then the reason in a sentence."
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              if (attempts.length || error) {
+                run.current++;
+                setAttempts([]);
+                setError(null);
+                setPending(false);
+              }
+            }}
+          />
+          <div className="ask__row">
+            <span className="hint measured">{answer.length} / {MAX_CHARS}</span>
+            <button
+              type="submit"
+              className={attempts.length ? 'btn' : 'btn btn--primary'}
+              disabled={!answer.trim() || pending}
+              aria-busy={pending && attempts.length === 0 ? 'true' : undefined}
+            >
+              {pending && attempts.length === 0 ? 'Checking…' : 'Check my reasoning'}
+            </button>
+          </div>
+        </form>
+
+        {attempts.length === 0 && !pending && !error && (
+          <section className="panel empty" aria-label="Diagnosis">
+            <h2>Your diagnosis appears here</h2>
+            <p>Whether the answer is right, whether the reasoning holds, and the words in your answer that decided it.</p>
+          </section>
+        )}
+
+        {attempts.length > 0 && (
+          <ol className="trail" aria-label="Diagnoses">
+            {attempts.map((a, i) => (
+              <li key={i} className="trail__entry">
+                <Record attempt={a} index={i} content={content} />
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {pending && (
+          <section className="panel" aria-live="polite" aria-label="Checking">
+            <p className="hint">Checking your reasoning…</p>
+            <Skeleton lines={3} />
+          </section>
+        )}
+
+        {error && (
+          <section className="panel panel--error" role="alert">
+            <h2>That check did not finish</h2>
+            <p>{error}</p>
+          </section>
+        )}
+
+        {canFollow && !pending && (
+          <form
+            className="panel follow"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (followAnswer.trim()) send(followUp, followAnswer.trim());
+            }}
+          >
+            <p className="follow__label">One more question</p>
+            <p className="follow__q">{followUp}</p>
+            <label className="visually-hidden" htmlFor="follow">Your answer to the follow-up</label>
+            <textarea
+              id="follow"
+              name="follow"
+              rows={3}
+              maxLength={MAX_CHARS}
+              value={followAnswer}
+              placeholder="Answer, and say why."
+              onChange={(e) => setFollowAnswer(e.target.value)}
+            />
+            <div className="ask__row">
+              <span className="hint">Your first answer is sent with it.</span>
+              <button type="submit" className="btn btn--primary" disabled={!followAnswer.trim()}>
+                Answer the follow-up
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Record({ attempt, index, content }: { attempt: Attempt; index: number; content: Content }) {
+  const d = attempt.diagnosis;
+  const verdict = verdictOf(d);
+  const misconception = content.misconceptions.find((m) => m.id === d.misconception_id);
+  return (
+    <article className={`panel record record--${verdict}`} aria-live="polite">
+      <p className="record__when">{index === 0 ? 'Your answer' : `After follow-up ${index}`}</p>
+      <h2 className="record__verdict">{VERDICT_LABEL[verdict]}</h2>
+      <dl className="record__facts">
+        <div>
+          <dt>Answer</dt>
+          <dd className={d.answer_correct === null ? '' : d.answer_correct ? 'is-ok' : 'is-bad'}>
+            {d.answer_correct === null ? 'No clear answer' : d.answer_correct ? 'Right' : 'Not right'}
+          </dd>
+        </div>
+        <div>
+          <dt>Reasoning</dt>
+          <dd className={d.reasoning === 'sound' ? 'is-ok' : d.reasoning === 'misconception' ? 'is-bad' : ''}>
+            {d.reasoning === 'sound' ? 'Holds up' : d.reasoning === 'misconception' ? 'Misconception' : 'Not given'}
+          </dd>
+        </div>
+        {misconception && (
+          <div>
+            <dt>Suggests</dt>
+            <dd className="is-cool">{misconceptionName(content.misconceptions, d.misconception_id)}</dd>
+          </div>
+        )}
+      </dl>
+      {attempt.asked && <p className="record__asked">{attempt.asked}</p>}
+      <blockquote className="record__words">
+        <Marked text={attempt.answer} evidence={d.evidence} />
+      </blockquote>
+      {d.evidence && <p className="hint">The marked words are copied exactly from your answer.</p>}
+      {misconception && <p className="record__desc">{misconception.description}</p>}
+      <p className="record__feedback">{d.feedback}</p>
+    </article>
+  );
+}

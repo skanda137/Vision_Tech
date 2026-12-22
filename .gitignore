@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Node / build
+node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+
+# Hallmark render screenshots
+.hallmark/shots/
+web/.hallmark/shots/

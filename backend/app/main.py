@@ -1,0 +1,65 @@
+"""HTTP API for Misconception Radar."""
+
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+
+from .content import MISCONCEPTIONS, QUESTIONS, QUESTIONS_BY_ID
+from .diagnose import Completer, Diagnosis, DiagnoseRequest, InvalidModelOutput, diagnose
+from .model import ChatCompleter, ModelUnavailable
+
+WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+def _env_completer() -> Completer:
+    return ChatCompleter.from_env()
+
+
+def create_app(get_completer=_env_completer) -> FastAPI:
+    app = FastAPI(title="Misconception Radar")
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"ok": True}
+
+    @app.get("/api/content")
+    def content() -> dict:
+        return {
+            "questions": [
+                {"id": q.id, "topic": q.topic, "prompt": q.prompt} for q in QUESTIONS
+            ],
+            "misconceptions": [
+                {
+                    "id": m.id,
+                    "name": m.name,
+                    "description": m.description,
+                    "teaching_action": m.teaching_action,
+                }
+                for m in MISCONCEPTIONS
+            ],
+        }
+
+    @app.post("/api/diagnose", response_model=Diagnosis)
+    def diagnose_answer(request: DiagnoseRequest) -> Diagnosis:
+        question = QUESTIONS_BY_ID.get(request.question_id)
+        if question is None:
+            raise HTTPException(404, f"Unknown question: {request.question_id}.")
+        if not request.answer.strip():
+            raise HTTPException(422, "The answer is empty.")
+        try:
+            return diagnose(question, request, get_completer())
+        except ModelUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except InvalidModelOutput as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    if WEB_DIST.is_dir():
+        app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
+
+    return app
+
+
+load_dotenv()
+app = create_app()
