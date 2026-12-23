@@ -8,7 +8,9 @@ independent has checked them. Publish only what this script writes.
 """
 
 import json
+import logging
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,14 +23,22 @@ from app.content import QUESTIONS_BY_ID  # noqa: E402
 from app.diagnose import DiagnoseRequest, InvalidModelOutput, diagnose  # noqa: E402
 from app.model import ChatCompleter, ModelUnavailable  # noqa: E402
 
+# Groq free plan for openai/gpt-oss-120b: 10 req/min, 100 req/day, 8K tokens/min.
+# One call is about 1.2K to 2K tokens, so 20 s apart keeps a minute under about 6K tokens.
+PACE_SECONDS = 20
+
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     load_dotenv(ROOT / "backend" / ".env")
+    started = time.perf_counter()
     completer = ChatCompleter.from_env()
     cases = [json.loads(line) for line in (ROOT / "eval" / "cases.jsonl").read_text("utf-8").splitlines() if line.strip()]
 
     rows = []
     for i, case in enumerate(cases, 1):
+        if i > 1:
+            time.sleep(PACE_SECONDS)
         request = DiagnoseRequest(question_id=case["question_id"], answer=case["answer"])
         try:
             got = diagnose(QUESTIONS_BY_ID[case["question_id"]], request, completer).model_dump()
@@ -48,6 +58,7 @@ def main() -> None:
 
     summary = {
         "cases": len(rows),
+        "seconds": round(time.perf_counter() - started),
         "errors": len(rows) - len(answered),
         "reasoning_label": share(sum(r["got"]["reasoning"] == r["reasoning"] for r in answered), len(answered)),
         "misconception_id_on_misconception_cases": share(

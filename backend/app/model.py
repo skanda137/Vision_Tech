@@ -1,12 +1,16 @@
 """Calls an OpenAI-compatible chat endpoint (NVIDIA's by default)."""
 
+import logging
 import os
 
 import httpx
 
+log = logging.getLogger("misconception_radar.model")
+
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_MODEL = "meta/llama-3.3-70b-instruct"
 TIMEOUT_SECONDS = 45.0
+MAX_TOKENS = 1500
 
 
 class ModelUnavailable(Exception):
@@ -42,7 +46,7 @@ class ChatCompleter:
                         {"role": "user", "content": user},
                     ],
                     "temperature": 0,
-                    "max_tokens": 400,
+                    "max_tokens": MAX_TOKENS,
                 },
                 timeout=TIMEOUT_SECONDS,
             )
@@ -51,9 +55,22 @@ class ChatCompleter:
         except httpx.HTTPError as exc:
             raise ModelUnavailable("The model provider could not be reached.") from exc
 
+        limits = {k: v for k, v in response.headers.items() if k.lower().startswith(("x-ratelimit", "retry-after"))}
         if response.status_code != 200:
+            log.info("model call status=%s limits=%s", response.status_code, limits)
             raise ModelUnavailable(f"The model provider returned HTTP {response.status_code}.")
         try:
-            return response.json()["choices"][0]["message"]["content"]
+            body = response.json()
+            choice = body["choices"][0]
+            content = choice["message"]["content"] or ""
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ModelUnavailable("The model provider sent an unexpected reply.") from exc
+
+        usage = body.get("usage") or {}
+        log.info(
+            "model call status=200 finish_reason=%s prompt_tokens=%s completion_tokens=%s limits=%s",
+            choice.get("finish_reason"), usage.get("prompt_tokens"), usage.get("completion_tokens"), limits,
+        )
+        if choice.get("finish_reason") == "length":
+            raise ModelUnavailable("The model's reply was cut off before it finished.")
+        return content

@@ -1,5 +1,6 @@
 """HTTP API for Misconception Radar."""
 
+import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -62,4 +63,5 @@ def create_app(get_completer=_env_completer) -> FastAPI:
 
 
 load_dotenv()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 app = create_app()
