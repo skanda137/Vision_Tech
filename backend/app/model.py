@@ -42,7 +42,7 @@ class RateGate:
 
     def __init__(
         self,
-        min_interval: float = 6.0,
+        min_interval: float = 7.5,
         token_floor: int = 2000,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
@@ -116,10 +116,7 @@ class ChatCompleter:
         limits = {k: v for k, v in response.headers.items() if k.lower().startswith(("x-ratelimit", "retry-after"))}
         if response.status_code == 429:
             log.info("model call status=429 limits=%s", limits)
-            message = _error_message(body) or "Too many requests."
-            retry = response.headers.get("retry-after")
-            suffix = f" Retry after {retry} s." if retry else ""
-            raise ModelUnavailable(f"The model provider's rate limit was hit: {message}{suffix}")
+            raise ModelUnavailable(_rate_limit_message(_error_message(body), response.headers.get("retry-after")))
         if response.status_code != 200:
             log.info("model call status=%s limits=%s", response.status_code, limits)
             raise ModelUnavailable(f"The model provider returned HTTP {response.status_code}.")
@@ -171,3 +168,17 @@ def _error_message(body) -> str | None:
         message = body["error"].get("message")
         return message if isinstance(message, str) else None
     return None
+
+
+_LIMIT_KINDS = ("requests per minute", "requests per day", "tokens per minute", "tokens per day")
+
+
+def _rate_limit_message(provider_message: str | None, retry_after: str | None) -> str:
+    """Only the limit type and the retry time: the provider's own text can carry
+    account identifiers and links, which must not reach the page or a log file."""
+    text = (provider_message or "").lower()
+    kind = next((k for k in _LIMIT_KINDS if k in text), None)
+    message = "The model provider's rate limit was hit" + (f" ({kind})." if kind else ".")
+    if retry_after and re.fullmatch(r"\d+(\.\d+)?", retry_after.strip()):
+        message += f" Retry after {retry_after.strip()} s."
+    return message

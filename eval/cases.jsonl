@@ -17,7 +17,7 @@
 {"question_id": "horse-cart", "answer": "They can't, the forces cancel out.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "pair-forces-cancel"}
 {"question_id": "space-station", "answer": "Yes, gravity is still about 90% as strong there. They float because they and the station are in free fall together.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
 {"question_id": "space-station", "answer": "No, there is no gravity in space, which is why they float.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "no-gravity-in-space"}
-{"question_id": "space-station", "answer": "Yes there is some gravity, but it is tiny because there is no air up there for it to act through.", "reasoning": "misconception", "answer_correct": true, "misconception_id": "no-gravity-in-space"}
+{"question_id": "space-station", "answer": "Yes there is some gravity, but it is tiny because there is no air up there for it to act through.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "no-gravity-in-space"}
 {"question_id": "puck-on-ice", "answer": "Zero, because constant velocity means zero acceleration.", "reasoning": "sound", "answer_correct": true, "misconception_id": null}
 {"question_id": "puck-on-ice", "answer": "Zero.", "reasoning": "unclear", "answer_correct": true, "misconception_id": null}
 {"question_id": "puck-on-ice", "answer": "There is a small forward force keeping it moving at that speed.", "reasoning": "misconception", "answer_correct": false, "misconception_id": "force-equals-velocity"}

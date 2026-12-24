@@ -20,7 +20,7 @@ class FakeClock:
 
 def gate_with_clock():
     clock = FakeClock()
-    return RateGate(min_interval=6.0, token_floor=2000, clock=clock, sleep=clock.sleep), clock
+    return RateGate(clock=clock, sleep=clock.sleep), clock
 
 
 def headers(left: int, reset: str) -> dict:
@@ -41,12 +41,12 @@ def test_first_call_does_not_wait():
     assert clock.slept == []
 
 
-def test_calls_are_at_least_six_seconds_apart():
+def test_calls_are_at_least_seven_and_a_half_seconds_apart():
     gate, clock = gate_with_clock()
     gate.wait_turn()
     clock.now += 2
     gate.wait_turn()
-    assert clock.slept == [4.0]
+    assert clock.slept == [5.5]
 
 
 def test_no_wait_after_a_long_gap_with_tokens_to_spare():
@@ -63,18 +63,18 @@ def test_low_tokens_waits_until_the_reset():
     gate.wait_turn()
     gate.record(headers(1500, "12.5s"), 1300)
     gate.wait_turn()
-    # 6 s spacing first, then the rest of the 12.5 s token reset.
-    assert clock.slept == [6.0, 6.5]
+    # 7.5 s spacing first, then the rest of the 12.5 s token reset.
+    assert clock.slept == [7.5, 5.0]
 
 
 def test_estimate_is_the_largest_recent_call():
     gate, clock = gate_with_clock()
     gate.wait_turn()
     gate.record(headers(2400, "20s"), 2600)  # 2400 left would pass the 2000 floor, not 2600
-    clock.now += 7
+    clock.now += 8
     gate.wait_turn()
     assert gate.estimate() == 2600
-    assert clock.slept == [13.0]
+    assert clock.slept == [12.0]
 
 
 def test_reset_already_passed_does_not_wait():
@@ -90,27 +90,44 @@ def test_unreadable_headers_are_ignored():
     gate, clock = gate_with_clock()
     gate.wait_turn()
     gate.record({"x-ratelimit-remaining-tokens": "lots", "x-ratelimit-reset-tokens": "12s"}, None)
-    clock.now += 7
+    clock.now += 8
     gate.wait_turn()
     assert clock.slept == []
 
 
-def test_429_shows_groq_message_and_retry_after(monkeypatch):
+GROQ_RPM_MESSAGE = (
+    "Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01abc123` service tier "
+    "`on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. "
+    "Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+)
+
+
+def rate_limited(message, retry_after="6"):
     def fake_post(*args, **kwargs):
         return httpx.Response(
             429,
-            headers={"retry-after": "7", "x-ratelimit-remaining-tokens": "0", "x-ratelimit-reset-tokens": "7s"},
-            json={"error": {"message": "Rate limit reached for tokens per minute."}},
+            headers={"retry-after": retry_after} if retry_after else {},
+            json={"error": {"message": message}},
         )
+    return fake_post
 
-    monkeypatch.setattr(model.httpx, "post", fake_post)
+
+def test_429_shows_only_the_limit_type_and_retry_time(monkeypatch):
+    monkeypatch.setattr(model.httpx, "post", rate_limited(GROQ_RPM_MESSAGE))
     gate, _ = gate_with_clock()
-    completer = ChatCompleter("https://example.com/v1", "m", "k", gate=gate)
     with pytest.raises(ModelUnavailable) as err:
-        completer("s", "u")
-    assert str(err.value) == (
-        "The model provider's rate limit was hit: Rate limit reached for tokens per minute. Retry after 7 s."
-    )
+        ChatCompleter("https://example.com/v1", "m", "k", gate=gate)("s", "u")
+    text = str(err.value)
+    assert text == "The model provider's rate limit was hit (requests per minute). Retry after 6 s."
+    assert "org_" not in text and "http" not in text
+
+
+def test_429_with_an_unknown_message_names_no_limit(monkeypatch):
+    monkeypatch.setattr(model.httpx, "post", rate_limited("Slow down, org_999 https://x.example", retry_after=None))
+    gate, _ = gate_with_clock()
+    with pytest.raises(ModelUnavailable) as err:
+        ChatCompleter("https://example.com/v1", "m", "k", gate=gate)("s", "u")
+    assert str(err.value) == "The model provider's rate limit was hit."
 
 
 def test_cut_off_reply_is_reported(monkeypatch):

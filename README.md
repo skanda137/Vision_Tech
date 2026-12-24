@@ -58,9 +58,11 @@ and both can be changed in `.env`; development used Groq
 sent to that provider.
 
 Calls go through one rate gate in `backend/app/model.py`: one at a time, at least
-6 s apart, and a wait until the provider's token window resets when its
+7.5 s apart (Groq's free plan allows 10 requests a minute, and 6 s spacing still
+hit it), and a wait until the provider's token window resets when its
 `x-ratelimit-remaining-tokens` header is below the expected cost of a call.
-There are no retries; a 429 is shown with the provider's message. On Groq's free
+There are no retries; a 429 shows only the kind of limit and the retry time,
+not the provider's full message, which names the account. On Groq's free
 plan this model allows 100 requests a day, shared by everyone using one key.
 
 ## Tests
@@ -77,6 +79,13 @@ cd web && npm run lint && npm run build && npm test   # Playwright, API mocked
 `eval/results.json`. Any figure quoted for this project must come from that file.
 These are development results on cases the team wrote, with no independent
 check. No results are published yet.
+
+One label was revised after the first run (24 December 2026): case 20 ("Yes
+there is some gravity, but it is tiny because there is no air up there…") was
+marked as a correct answer. It is not: gravity at the station is about 90% of
+its value on the ground, not tiny, so its expected correctness is now "not
+correct". The model had called it not correct; the label was wrong, not the
+model. Case 23 was also disputed and was left as written.
 
 ## Limits
 
