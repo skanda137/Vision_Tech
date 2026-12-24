@@ -7,8 +7,9 @@ student's short answer and checks the reasoning as well as the result.
   verdict such as *Right answer, wrong reason*, the words in your answer that gave
   it away (shown only when they appear in your answer exactly), and one
   follow-up question that tests the idea in a new situation.
-- **Teacher page (Check my class):** choose a question and paste up to 30 answers,
-  one per line. Each row is analyzed in order. You see how many answers hold each
+- **Teacher page (Check my class):** choose a question and paste up to 10 answers,
+  one per line. Each row is analyzed in order, paced to the model provider's
+  rate limit. You see how many answers hold each
   misconception, what to teach next, a row-by-row table and a CSV export. A
   simulated sample is available and is labelled as such everywhere it appears.
 
@@ -52,7 +53,15 @@ For a single-process deploy, run `npm run build` in `web/`. The API then serves
 
 The model is called through any OpenAI-compatible chat endpoint. The default is
 NVIDIA's (`https://integrate.api.nvidia.com/v1`, `meta/llama-3.3-70b-instruct`),
-and both can be changed in `.env`. Student answers are sent to that provider.
+and both can be changed in `.env`; development used Groq
+(`https://api.groq.com/openai/v1`, `openai/gpt-oss-120b`). Student answers are
+sent to that provider.
+
+Calls go through one rate gate in `backend/app/model.py`: one at a time, at least
+6 s apart, and a wait until the provider's token window resets when its
+`x-ratelimit-remaining-tokens` header is below the expected cost of a call.
+There are no retries; a 429 is shown with the provider's message. On Groq's free
+plan this model allows 100 requests a day, shared by everyone using one key.
 
 ## Tests
 

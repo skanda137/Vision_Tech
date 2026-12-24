@@ -124,10 +124,10 @@ test('simulated sample is labelled everywhere it shows', async ({ page }) => {
   expect(csv.split('\r\n')[1].startsWith('Simulated sample,')).toBe(true);
 });
 
-test('more than 30 answers cannot be sent', async ({ page }) => {
+test('more than 10 answers cannot be sent', async ({ page }) => {
   await mockApi(page, () => ({ body: sound }));
   await page.goto('/#/teacher?source=live');
-  await page.getByLabel('Student answers, one per line').fill(Array.from({ length: 31 }, (_, i) => `answer ${i}`).join('\n'));
-  await expect(page.getByText('31 of 30 answers, remove some to continue')).toBeVisible();
+  await page.getByLabel('Student answers, one per line').fill(Array.from({ length: 11 }, (_, i) => `answer ${i}`).join('\n'));
+  await expect(page.getByText('11 of 10 answers, remove some to continue')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Analyze class' })).toBeDisabled();
 });

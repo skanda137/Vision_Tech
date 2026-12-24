@@ -32,7 +32,7 @@ An answer with no reasoning (for example "Zero.") is `unclear`: shown as
 
 ## Teacher flow
 
-- Choose a bank question and paste up to 30 answers, one per line. Rows are
+- Choose a bank question and paste up to 10 answers (v0.2: was 30, cut for the free-plan rate limit), one per line. Rows are
   labelled R01, R02... Warn the teacher not to paste names and that answers
   are sent to the model provider.
 - Rows are sent one at a time, in order, with progress ("7 of 24 analyzed").

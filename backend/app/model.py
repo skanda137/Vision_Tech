@@ -1,7 +1,12 @@
-"""Calls an OpenAI-compatible chat endpoint (NVIDIA's by default)."""
+"""Calls an OpenAI-compatible chat endpoint (NVIDIA's by default), paced by one rate gate."""
 
 import logging
 import os
+import re
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Mapping
 
 import httpx
 
@@ -17,11 +22,77 @@ class ModelUnavailable(Exception):
     """The model could not be reached or refused the request."""
 
 
+_DURATION_PART = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
+_UNIT_SECONDS = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 0.001}
+
+
+def parse_duration(text: str | None) -> float | None:
+    """Groq writes resets like '12.21s', '2m59.5s', '1h40m48s' or '450ms'."""
+    if not text:
+        return None
+    parts = _DURATION_PART.findall(text)
+    if not parts or "".join(n + u for n, u in parts) != text.strip():
+        return None
+    return sum(float(n) * _UNIT_SECONDS[u] for n, u in parts)
+
+
+class RateGate:
+    """One call at a time, at least `min_interval` apart, and a wait when the
+    provider says too few tokens are left this minute. No retries."""
+
+    def __init__(
+        self,
+        min_interval: float = 6.0,
+        token_floor: int = 2000,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.lock = threading.Lock()
+        self.min_interval = min_interval
+        self.token_floor = token_floor
+        self.clock = clock
+        self.sleep = sleep
+        self.last_sent: float | None = None
+        self.tokens_left: int | None = None
+        self.tokens_reset_at: float | None = None
+        self.recent = deque(maxlen=5)
+
+    def estimate(self) -> int:
+        return max(self.token_floor, max(self.recent, default=0))
+
+    def wait_turn(self) -> None:
+        """Call with `lock` held, just before sending."""
+        if self.last_sent is not None:
+            gap = self.last_sent + self.min_interval - self.clock()
+            if gap > 0:
+                self.sleep(gap)
+        if self.tokens_left is not None and self.tokens_reset_at is not None:
+            if self.tokens_left < self.estimate():
+                until_reset = self.tokens_reset_at - self.clock()
+                if until_reset > 0:
+                    log.info("rate gate: %s tokens left, need ~%s, waiting %.1f s", self.tokens_left, self.estimate(), until_reset)
+                    self.sleep(until_reset)
+        self.last_sent = self.clock()
+
+    def record(self, headers: Mapping[str, str], total_tokens: int | None) -> None:
+        """Call with `lock` held, after the reply."""
+        if total_tokens:
+            self.recent.append(total_tokens)
+        left, reset = headers.get("x-ratelimit-remaining-tokens"), parse_duration(headers.get("x-ratelimit-reset-tokens"))
+        if left is not None and left.isdigit() and reset is not None:
+            self.tokens_left = int(left)
+            self.tokens_reset_at = self.clock() + reset
+
+
+GATE = RateGate()
+
+
 class ChatCompleter:
-    def __init__(self, base_url: str, model: str, api_key: str) -> None:
+    def __init__(self, base_url: str, model: str, api_key: str, gate: RateGate = GATE) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
+        self.gate = gate
 
     @classmethod
     def from_env(cls) -> "ChatCompleter":
@@ -35,8 +106,40 @@ class ChatCompleter:
         )
 
     def __call__(self, system: str, user: str) -> str:
+        with self.gate.lock:
+            self.gate.wait_turn()
+            response = self._send(system, user)
+            body = _json_or_none(response)
+            usage = (body.get("usage") or {}) if isinstance(body, dict) else {}
+            self.gate.record(response.headers, usage.get("total_tokens"))
+
+        limits = {k: v for k, v in response.headers.items() if k.lower().startswith(("x-ratelimit", "retry-after"))}
+        if response.status_code == 429:
+            log.info("model call status=429 limits=%s", limits)
+            message = _error_message(body) or "Too many requests."
+            retry = response.headers.get("retry-after")
+            suffix = f" Retry after {retry} s." if retry else ""
+            raise ModelUnavailable(f"The model provider's rate limit was hit: {message}{suffix}")
+        if response.status_code != 200:
+            log.info("model call status=%s limits=%s", response.status_code, limits)
+            raise ModelUnavailable(f"The model provider returned HTTP {response.status_code}.")
         try:
-            response = httpx.post(
+            choice = body["choices"][0]
+            content = choice["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ModelUnavailable("The model provider sent an unexpected reply.") from exc
+
+        log.info(
+            "model call status=200 finish_reason=%s prompt_tokens=%s completion_tokens=%s limits=%s",
+            choice.get("finish_reason"), usage.get("prompt_tokens"), usage.get("completion_tokens"), limits,
+        )
+        if choice.get("finish_reason") == "length":
+            raise ModelUnavailable("The model's reply was cut off before it finished.")
+        return content
+
+    def _send(self, system: str, user: str) -> httpx.Response:
+        try:
+            return httpx.post(
                 f"{self.base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 json={
@@ -55,22 +158,16 @@ class ChatCompleter:
         except httpx.HTTPError as exc:
             raise ModelUnavailable("The model provider could not be reached.") from exc
 
-        limits = {k: v for k, v in response.headers.items() if k.lower().startswith(("x-ratelimit", "retry-after"))}
-        if response.status_code != 200:
-            log.info("model call status=%s limits=%s", response.status_code, limits)
-            raise ModelUnavailable(f"The model provider returned HTTP {response.status_code}.")
-        try:
-            body = response.json()
-            choice = body["choices"][0]
-            content = choice["message"]["content"] or ""
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
-            raise ModelUnavailable("The model provider sent an unexpected reply.") from exc
 
-        usage = body.get("usage") or {}
-        log.info(
-            "model call status=200 finish_reason=%s prompt_tokens=%s completion_tokens=%s limits=%s",
-            choice.get("finish_reason"), usage.get("prompt_tokens"), usage.get("completion_tokens"), limits,
-        )
-        if choice.get("finish_reason") == "length":
-            raise ModelUnavailable("The model's reply was cut off before it finished.")
-        return content
+def _json_or_none(response: httpx.Response):
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _error_message(body) -> str | None:
+    if isinstance(body, dict) and isinstance(body.get("error"), dict):
+        message = body["error"].get("message")
+        return message if isinstance(message, str) else None
+    return None

@@ -6,7 +6,7 @@ import type { ClassRow } from './csv';
 import { download, toCsv } from './csv';
 import { SAMPLE_ANSWERS, SAMPLE_QUESTION_ID, SAMPLE_RESULTS } from './sample';
 
-const MAX_ROWS = 30;
+const MAX_ROWS = 10;
 
 const rowLabel = (i: number) => `R${String(i + 1).padStart(2, '0')}`;
 const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -126,7 +126,7 @@ export function Teacher({ content, source, onSource }: {
               }}
             />
             <p id="answers-note" className="hint">
-              Paste answers only, never names: rows are labelled R01, R02 and so on. Answers are sent to the model provider to be analyzed.
+              Paste answers only, never names: rows are labelled R01, R02 and so on. Answers are sent to the model provider to be analyzed, one at a time and paced to its rate limit, so each row can take several seconds.
             </p>
           </div>
           <div className="classform__row">
@@ -163,7 +163,7 @@ export function Teacher({ content, source, onSource }: {
       ) : (
         <section className="panel empty" aria-label="Results">
           <h2>Results appear here, row by row</h2>
-          <p>Choose a question, paste up to 30 answers and press Analyze class. Or open the simulated sample to see a finished view.</p>
+          <p>Choose a question, paste up to 10 answers and press Analyze class. Or open the simulated sample to see a finished view.</p>
         </section>
       )}
     </div>

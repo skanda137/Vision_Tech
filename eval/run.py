@@ -3,6 +3,8 @@
 Usage, from the repo root with the backend venv active and MODEL_API_KEY set:
     python eval/run.py
 
+Calls are paced by the rate gate in backend/app/model.py.
+
 The figures it prints are development results on cases the team wrote. Nobody
 independent has checked them. Publish only what this script writes.
 """
@@ -23,10 +25,6 @@ from app.content import QUESTIONS_BY_ID  # noqa: E402
 from app.diagnose import DiagnoseRequest, InvalidModelOutput, diagnose  # noqa: E402
 from app.model import ChatCompleter, ModelUnavailable  # noqa: E402
 
-# Groq free plan for openai/gpt-oss-120b: 10 req/min, 100 req/day, 8K tokens/min.
-# One call is about 1.2K to 2K tokens, so 20 s apart keeps a minute under about 6K tokens.
-PACE_SECONDS = 20
-
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -37,8 +35,6 @@ def main() -> None:
 
     rows = []
     for i, case in enumerate(cases, 1):
-        if i > 1:
-            time.sleep(PACE_SECONDS)
         request = DiagnoseRequest(question_id=case["question_id"], answer=case["answer"])
         try:
             got = diagnose(QUESTIONS_BY_ID[case["question_id"]], request, completer).model_dump()
