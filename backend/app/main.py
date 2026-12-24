@@ -13,6 +13,7 @@ from .follow_up import FollowUpRequest, FollowUpResult, check_follow_up
 from .model import ChatCompleter, ModelUnavailable
 
 NO_REASONING_FEEDBACK = "You haven't said why yet. What makes you think so?"
+NO_REASONING_FOLLOW_UP = "What do you think happens, and why?"
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
@@ -65,9 +66,9 @@ def create_app(get_completer=_env_completer) -> FastAPI:
         except InvalidModelOutput as exc:
             raise HTTPException(502, str(exc)) from exc
         if result.reasoning == "unclear":
-            # With no reasoning to respond to, the model's feedback tended to explain
-            # the answer (seen with "0" on probe-engine-off), so fixed text replaces it.
-            result = result.model_copy(update={"feedback": NO_REASONING_FEEDBACK})
+            # With no reasoning to respond to, the model's feedback and follow-up tended to
+            # state the answer (seen with "0" on probe-engine-off), so fixed text replaces both.
+            result = result.model_copy(update={"feedback": NO_REASONING_FEEDBACK, "follow_up": NO_REASONING_FOLLOW_UP})
         return result
 
     @app.post("/api/follow-up-check", response_model=FollowUpResult)

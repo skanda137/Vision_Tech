@@ -140,16 +140,16 @@ def test_follow_up_answer_reaches_the_model_and_counts_as_evidence():
     assert res.json()["evidence_verified"] is True
 
 
-def test_unclear_reasoning_gets_fixed_feedback_not_the_models():
+def test_unclear_reasoning_gets_fixed_feedback_and_follow_up_not_the_models():
     leaky = {
         "answer_correct": False,
         "reasoning": "unclear",
         "misconception_id": None,
         "evidence": None,
         "feedback": "Not quite: its speed stays at 3 km/s because no net force acts.",
-        "follow_up": "Why do you think so?",
+        "follow_up": "An object with no forces on it continues at the same speed. Why?",
     }
     body = post(client_replying(leaky), answer="0").json()
     assert body["feedback"] == "You haven't said why yet. What makes you think so?"
+    assert body["follow_up"] == "What do you think happens, and why?"
     assert body["reasoning"] == "unclear"
-    assert body["follow_up"] == "Why do you think so?"

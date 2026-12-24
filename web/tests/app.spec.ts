@@ -206,6 +206,8 @@ test('students cannot paste or drop into either answer box; typing clears the no
 test('teachers can still paste class answers', async ({ page }) => {
   await mockApi(page, () => ({ body: sound }));
   await page.goto('/#/teacher?source=live');
+  // Wait for the answer key: its re-render would reset text written straight into the box.
+  await expect(page.getByRole('region', { name: 'Answer key' }).getByText('Reference answer')).toBeVisible();
   await pasteInto(page, 'Student answers, one per line', 'It keeps going.\nIt stops.');
   await expect(page.getByLabel('Student answers, one per line')).toHaveValue('It keeps going.\nIt stops.');
   await expect(page.getByText(PASTE_OFF)).toHaveCount(0);
