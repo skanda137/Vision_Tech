@@ -1,26 +1,26 @@
 {
-  "run_at": "2026-12-24T05:25:07+00:00",
+  "run_at": "2026-12-24T07:15:52+00:00",
   "model": "openai/gpt-oss-120b",
   "note": "Development results on cases the team wrote. No independent check.",
   "summary": {
     "cases": 25,
-    "seconds": 145,
-    "errors": 3,
+    "seconds": 181,
+    "errors": 0,
     "reasoning_label": {
-      "hits": 22,
-      "total": 22
+      "hits": 25,
+      "total": 25
     },
     "misconception_id_on_misconception_cases": {
       "hits": 11,
-      "total": 12
+      "total": 13
     },
     "right_answer_wrong_reason_caught": {
       "hits": 1,
-      "total": 2
+      "total": 1
     },
     "answer_correct": {
-      "hits": 21,
-      "total": 22
+      "hits": 25,
+      "total": 25
     }
   },
   "rows": [
@@ -36,7 +36,7 @@
         "reasoning": "sound",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "Your answer is correct: the probe continues at 3\u202fkm/s because there is no net force to change its velocity. Remember that an object in motion does not need a force to keep moving.",
+        "feedback": "Correct, the probe keeps moving at the same speed because there is no net force to change its velocity. Remember that an object in motion stays in motion unless acted on by a net force.",
         "follow_up": null,
         "question_id": "probe-engine-off",
         "evidence_verified": false
@@ -54,9 +54,9 @@
         "answer_correct": true,
         "reasoning": "misconception",
         "misconception_id": "no-gravity-in-space",
-        "evidence": "there is no gravity in space to slow it down",
-        "feedback": "You correctly said the speed stays at 3\u202fkm/s. Remember that it stays constant because there is no net force, not because gravity is absent.",
-        "follow_up": "If the probe were far from any mass and you gave it a brief push, what would happen to its speed after the push ends?",
+        "evidence": "there is no gravity in space",
+        "feedback": "You are correct that the probe\u2019s speed stays at 3\u202fkm/s. Remember that it continues at that speed because there is no net force acting on it, not because gravity is absent.",
+        "follow_up": "If a spacecraft coasts in deep space with its engines off, what determines whether its speed changes?",
         "question_id": "probe-engine-off",
         "evidence_verified": true
       },
@@ -73,9 +73,9 @@
         "answer_correct": false,
         "reasoning": "misconception",
         "misconception_id": "motion-needs-force",
-        "evidence": "it slows down and stops because the engine is no longer pushing it",
-        "feedback": "In space, without any forces, an object keeps moving at the same speed. Remember that a constant velocity does not require a continuous force; only a net force changes velocity.",
-        "follow_up": "If you slide a puck on a frictionless air table and then stop pushing, what happens to its speed?",
+        "evidence": "the engine is no longer pushing it",
+        "feedback": "In space, an object keeps moving at constant speed when no net force acts on it. Remember that a force is only needed to change speed, not to maintain motion.",
+        "follow_up": "If a spacecraft coasts in deep space with its engines off, will its speed change over time? Explain.",
         "question_id": "probe-engine-off",
         "evidence_verified": true
       },
@@ -93,8 +93,8 @@
         "reasoning": "unclear",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "Your answer that the speed stays the same is correct. Now explain why the probe continues at that speed without any force acting on it.",
-        "follow_up": "Why does an object keep moving at constant speed when no net force is applied?",
+        "feedback": "You correctly said the speed stays the same. Now explain why a moving object keeps that speed when no force acts on it.",
+        "follow_up": "What does Newton's first law tell us about the motion of an object when the net force is zero?",
         "question_id": "probe-engine-off",
         "evidence_verified": false
       },
@@ -112,7 +112,7 @@
         "reasoning": "sound",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "Correct, the net force is the weight acting downward. Remember that an object can have zero velocity while still experiencing a force.",
+        "feedback": "Correct, the net force at the top is the ball's weight acting downward. Remember that an object can have zero velocity while still experiencing a non\u2011zero force.",
         "follow_up": null,
         "question_id": "ball-at-top",
         "evidence_verified": false
@@ -131,8 +131,8 @@
         "reasoning": "misconception",
         "misconception_id": "zero-velocity-zero-force",
         "evidence": "no force on it",
-        "feedback": "Gravity still pulls on the ball even when its velocity is zero at the top. Remember that zero speed does not mean zero net force.",
-        "follow_up": "What is the acceleration of the ball at the highest point of its flight?",
+        "feedback": "At the top the ball still feels the force of gravity pulling it downward. Remember that zero velocity does not mean zero force; the net force remains mg.",
+        "follow_up": "When a car comes to a complete stop at a red light, what forces are still acting on it?",
         "question_id": "ball-at-top",
         "evidence_verified": true
       },
@@ -151,7 +151,7 @@
         "misconception_id": null,
         "evidence": null,
         "feedback": "The net force at the top is still the weight of the ball, acting downward. Even though the velocity is zero for an instant, gravity still exerts a force.",
-        "follow_up": "Can you explain why the ball still feels a force even when its velocity is momentarily zero?",
+        "follow_up": "Why does the ball still feel a force when its upward speed momentarily becomes zero?",
         "question_id": "ball-at-top",
         "evidence_verified": false
       },
@@ -167,10 +167,10 @@
       "got": {
         "answer_correct": false,
         "reasoning": "misconception",
-        "misconception_id": "motion-needs-force",
-        "evidence": "There is still an upward force from the throw",
-        "feedback": "The only force acting on the ball at the top is gravity, which pulls it downward. Remember that once the ball leaves your hand, no upward force from the throw continues to act on it.",
-        "follow_up": "When a projectile reaches its highest point, does the force that launched it still act on it?",
+        "misconception_id": "pair-forces-cancel",
+        "evidence": "upward force from the throw, but it equals gravity at the top so they balance",
+        "feedback": "You correctly noted that gravity is still acting, but there is no upward force from the throw at the top, so the net force is not zero. Remember that forces only exist while something is actually applying them.",
+        "follow_up": "When a ball reaches its highest point and momentarily stops, what forces are acting on it?",
         "question_id": "ball-at-top",
         "evidence_verified": true
       },
@@ -188,7 +188,7 @@
         "reasoning": "sound",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "Correct, both objects hit the ground at the same time. Remember that in a vacuum the gravitational acceleration is independent of an object's mass.",
+        "feedback": "Correct, both objects fall at the same rate in a vacuum. Remember that weight and mass scale together, so acceleration is independent of mass.",
         "follow_up": null,
         "question_id": "vacuum-drop",
         "evidence_verified": false
@@ -206,9 +206,9 @@
         "answer_correct": false,
         "reasoning": "misconception",
         "misconception_id": "heavier-falls-faster",
-        "evidence": "it is heavier and gravity pulls harder on it",
-        "feedback": "In a vacuum all objects accelerate at the same rate, so they land together. Remember that heavier objects do not fall faster when air resistance is absent.",
-        "follow_up": "If you drop a steel ball and a wooden block in a vacuum, which one hits the ground first?",
+        "evidence": "it is heavier",
+        "feedback": "In a vacuum, all objects fall with the same acceleration regardless of mass, so they land together. Remember that heavier objects do not fall faster when air resistance is absent.",
+        "follow_up": "If you drop a feather and a hammer in a vacuum, which one reaches the ground first?",
         "question_id": "vacuum-drop",
         "evidence_verified": true
       },
@@ -226,8 +226,8 @@
         "reasoning": "unclear",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "You correctly said they land at the same time. Now explain why the mass doesn't affect the falling speed in a vacuum.",
-        "follow_up": "Why do objects of different masses fall with the same acceleration when air resistance is absent?",
+        "feedback": "Your answer that they land at the same time is correct. Explain why the mass doesn't affect the falling speed in a vacuum.",
+        "follow_up": "Can you describe why both objects accelerate at the same rate when there is no air resistance?",
         "question_id": "vacuum-drop",
         "evidence_verified": false
       },
@@ -245,7 +245,7 @@
         "reasoning": "sound",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "You correctly identified that the forces are equal and opposite. Remember that the different accelerations arise from the different masses, not from a larger force.",
+        "feedback": "Correct, the forces on the truck and car are equal in magnitude and opposite in direction. The car's larger acceleration is due to its smaller mass, not a larger force.",
         "follow_up": null,
         "question_id": "truck-car",
         "evidence_verified": false
@@ -264,8 +264,8 @@
         "reasoning": "misconception",
         "misconception_id": "bigger-object-bigger-force",
         "evidence": "it is heavier so it hits harder",
-        "feedback": "The forces that the truck and car exert on each other are equal in magnitude. Remember that Newton's third law says each action force has an equal and opposite reaction, regardless of their masses.",
-        "follow_up": "If a light ball collides with a heavy block, which one exerts the larger force on the other?",
+        "feedback": "The forces that the truck and car exert on each other are equal in magnitude. Remember that Newton's third law says the forces are always equal and opposite, no matter how heavy the objects are.",
+        "follow_up": "When a light ball bounces off a heavy wall, which object experiences the larger force during the collision?",
         "question_id": "truck-car",
         "evidence_verified": true
       },
@@ -283,8 +283,8 @@
         "reasoning": "misconception",
         "misconception_id": "bigger-object-bigger-force",
         "evidence": "The truck exerts more force because it is moving faster",
-        "feedback": "The forces that the truck and car exert on each other are equal in magnitude, as required by Newton's third law. Remember that a larger or faster object does not produce a larger force in a collision; the forces are always equal and opposite.",
-        "follow_up": "If a tiny marble collides with a huge bowling ball, which object exerts the larger force on the other?",
+        "feedback": "It's true that the truck and car experience forces of the same magnitude during the collision. Remember that Newton's third law says the forces are equal and opposite, regardless of their speeds or masses.",
+        "follow_up": "When a light ball bounces off a heavy wall, which object exerts the larger force on the other?",
         "question_id": "truck-car",
         "evidence_verified": true
       },
@@ -302,7 +302,7 @@
         "reasoning": "sound",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "You correctly noted that the action\u2013reaction pair acts on different objects, so they don't cancel each other's motion. Remember that the net forward force on the system comes from the ground pushing the horse forward.",
+        "feedback": "You correctly noted that the action\u2013reaction pair acts on different objects and that the ground\u2019s forward push lets them accelerate. Remember that forces only cancel when they act on the same object.",
         "follow_up": null,
         "question_id": "horse-cart",
         "evidence_verified": false
@@ -321,8 +321,8 @@
         "reasoning": "misconception",
         "misconception_id": "pair-forces-cancel",
         "evidence": "The horse pulls a little harder than the cart pulls back",
-        "feedback": "Newton's third\u2011law forces are always equal and opposite, so the horse does not pull harder than the cart. The acceleration comes from the ground pushing forward on the horse, not from unequal pulls between horse and cart.",
-        "follow_up": "If the horse and cart exert equal opposite forces on each other, what other force must act on the system to make it speed up?",
+        "feedback": "It's good that you recognize the horse and cart exert forces on each other, but the forces are actually equal and opposite and act on different objects. Remember that the ground also pushes on the horse, providing the net forward force that accelerates the system.",
+        "follow_up": "How does the force from the ground on the horse allow the horse\u2011cart system to accelerate even though the horse and cart exert equal opposite forces on each other?",
         "question_id": "horse-cart",
         "evidence_verified": true
       },
@@ -340,8 +340,8 @@
         "reasoning": "misconception",
         "misconception_id": "pair-forces-cancel",
         "evidence": "the forces cancel out",
-        "feedback": "It's true that the horse and cart exert equal and opposite forces on each other, but those forces act on different objects. Remember to consider the net force on each object, including the ground's push.",
-        "follow_up": "What forces act on the horse that allow it to accelerate forward?",
+        "feedback": "It's true that the horse and cart exert equal and opposite forces on each other, but those forces act on different objects. Remember the ground also pushes on the horse, allowing them to accelerate.",
+        "follow_up": "What force does the ground exert on the horse when the horse pushes backward on it?",
         "question_id": "horse-cart",
         "evidence_verified": true
       },
@@ -373,23 +373,32 @@
       "reasoning": "misconception",
       "answer_correct": false,
       "misconception_id": "no-gravity-in-space",
-      "got": null,
-      "error": "The model provider's rate limit was hit: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kx3bwyzzenkbr5ec4a1640zb` service tier `on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing Retry after 6 s."
+      "got": {
+        "answer_correct": false,
+        "reasoning": "misconception",
+        "misconception_id": "no-gravity-in-space",
+        "evidence": "there is no gravity in space",
+        "feedback": "Actually, gravity is still present on the ISS, about 90% of Earth's surface value. Remember that the astronauts float because they are in continuous free\u2011fall together with the station, not because gravity disappears.",
+        "follow_up": "If there were no gravity on the ISS, would it still stay in orbit around Earth?",
+        "question_id": "space-station",
+        "evidence_verified": true
+      },
+      "error": null
     },
     {
       "case": 20,
       "question_id": "space-station",
       "answer": "Yes there is some gravity, but it is tiny because there is no air up there for it to act through.",
       "reasoning": "misconception",
-      "answer_correct": true,
+      "answer_correct": false,
       "misconception_id": "no-gravity-in-space",
       "got": {
         "answer_correct": false,
         "reasoning": "misconception",
         "misconception_id": "no-gravity-in-space",
         "evidence": "it is tiny because there is no air up there for it to act through",
-        "feedback": "You're right that gravity is present on the ISS. But gravity does not need air to act; the astronauts float because they are in continuous free\u2011fall around Earth.",
-        "follow_up": "If you removed all the air around a falling object on Earth, would its acceleration change?",
+        "feedback": "You are right that gravity is still acting on the astronauts. Remember that gravity works even in a vacuum; it does not need air to pull objects.",
+        "follow_up": "If you drop a hammer and a feather on the Moon, where there is no air, which one hits the ground first?",
         "question_id": "space-station",
         "evidence_verified": true
       },
@@ -402,8 +411,17 @@
       "reasoning": "sound",
       "answer_correct": true,
       "misconception_id": null,
-      "got": null,
-      "error": "The model provider's rate limit was hit: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kx3bwyzzenkbr5ec4a1640zb` service tier `on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing Retry after 6 s."
+      "got": {
+        "answer_correct": true,
+        "reasoning": "sound",
+        "misconception_id": null,
+        "evidence": null,
+        "feedback": "Your answer is correct. Remember that a constant velocity means the net force must be zero.",
+        "follow_up": null,
+        "question_id": "puck-on-ice",
+        "evidence_verified": false
+      },
+      "error": null
     },
     {
       "case": 22,
@@ -417,7 +435,7 @@
         "reasoning": "unclear",
         "misconception_id": null,
         "evidence": null,
-        "feedback": "Correct, the net force on the puck is zero because constant velocity means no acceleration. However, you should also explain why constant velocity implies zero net force.",
+        "feedback": "Correct, the net force is zero because constant velocity means no acceleration. Remember to explain that zero net force follows from Newton's first law.",
         "follow_up": "Can you explain why a constant velocity implies zero net force?",
         "question_id": "puck-on-ice",
         "evidence_verified": false
@@ -436,8 +454,8 @@
         "reasoning": "misconception",
         "misconception_id": "motion-needs-force",
         "evidence": "small forward force keeping it moving",
-        "feedback": "A constant velocity means the puck\u2019s acceleration is zero, so the net force must be zero. Remember that an object in motion does not need a continuous force to keep moving if no net force acts on it.",
-        "follow_up": "If a sled slides on perfectly frictionless ice with no engine, what force is acting on it to keep it moving at constant speed?",
+        "feedback": "You recognized the puck moves at constant speed, but a constant velocity does not require a net force. Remember that without acceleration the net force is zero.",
+        "follow_up": "If the puck were on frictionless ice with no forces acting on it, how would its speed change over time?",
         "question_id": "puck-on-ice",
         "evidence_verified": true
       },
@@ -450,8 +468,17 @@
       "reasoning": "sound",
       "answer_correct": true,
       "misconception_id": null,
-      "got": null,
-      "error": "The model provider's rate limit was hit: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kx3bwyzzenkbr5ec4a1640zb` service tier `on_demand` on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 6s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing Retry after 6 s."
+      "got": {
+        "answer_correct": true,
+        "reasoning": "sound",
+        "misconception_id": null,
+        "evidence": null,
+        "feedback": "Your answer is correct; you correctly noted that without a sideways force the marble continues in a straight line. Keep in mind this is a result of inertia\u2014an object in motion stays in motion unless acted on by a net force.",
+        "follow_up": null,
+        "question_id": "curved-tube",
+        "evidence_verified": false
+      },
+      "error": null
     },
     {
       "case": 25,
@@ -465,8 +492,8 @@
         "reasoning": "misconception",
         "misconception_id": "curved-path-memory",
         "evidence": "keeps curving for a while because it was moving in a curve",
-        "feedback": "The marble will travel in a straight line once it leaves the tube because no sideways force acts on it. Remember that an object does not keep curving just because it was previously moving along a curve.",
-        "follow_up": "If a ball rolls off a curved track onto a flat table, what path does it follow and why?",
+        "feedback": "After leaving the tube the marble will travel in a straight line because no sideways force acts on it. Remember that an object does not keep curving just because it was previously moving along a curve.",
+        "follow_up": "What path does a ball follow when it rolls off a curved ramp onto a flat table, and why?",
         "question_id": "curved-tube",
         "evidence_verified": true
       },
