@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
-import type { Content, Source } from './api';
-import { ApiError, diagnose, misconceptionName, SOURCE_LABEL, verdictOf } from './api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AnswerKey, Content, Source } from './api';
+import { ApiError, diagnose, getAnswerKeys, misconceptionName, SOURCE_LABEL, verdictOf } from './api';
 import { Bars, Marked, VerdictChip } from './components';
 import type { ClassRow } from './csv';
 import { download, toCsv } from './csv';
@@ -26,6 +26,20 @@ export function Teacher({ content, source, onSource }: {
   const [ranFor, setRanFor] = useState<string[] | null>(null);
   const run = useRef(0);
   const abort = useRef<AbortController | null>(null);
+
+  const [keys, setKeys] = useState<Record<string, AnswerKey> | null>(null);
+  const [keysError, setKeysError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getAnswerKeys().then(
+      (k) => live && setKeys(k),
+      (e) => live && setKeysError(e instanceof ApiError ? e.message : 'The answer key could not be loaded.'),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const lines = useMemo(() => linesOf(text), [text]);
   const tooMany = lines.length > MAX_ROWS;
@@ -150,6 +164,8 @@ export function Teacher({ content, source, onSource }: {
         </form>
       )}
 
+      <AnswerKeyPanel answerKey={keys?.[source === 'sample' ? SAMPLE_QUESTION_ID : questionId]} error={keysError} />
+
       {view ? (
         <ClassResults
           content={content}
@@ -167,6 +183,25 @@ export function Teacher({ content, source, onSource }: {
         </section>
       )}
     </div>
+  );
+}
+
+function AnswerKeyPanel({ answerKey, error }: { answerKey: AnswerKey | undefined; error: string | null }) {
+  return (
+    <section className="panel key" aria-label="Answer key">
+      <h3>Answer key</h3>
+      {error ? (
+        <p className="hint">{error}</p>
+      ) : answerKey ? (
+        <dl className="key__list">
+          <div><dt>Reference answer</dt><dd>{answerKey.answer}</dd></div>
+          <div><dt>Sound reasoning includes</dt><dd>{answerKey.sound_reasoning}</dd></div>
+        </dl>
+      ) : (
+        <p className="hint">Loading the answer key…</p>
+      )}
+      <p className="hint">For teachers. Students are not shown this.</p>
+    </section>
   );
 }
 

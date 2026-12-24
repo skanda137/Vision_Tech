@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.content import MISCONCEPTION_IDS, QUESTIONS
+from app.content import MISCONCEPTION_IDS, QUESTIONS, QUESTIONS_BY_ID
 from app.main import create_app
 from app.model import ModelUnavailable
 
@@ -40,6 +40,13 @@ def test_content_lists_questions_and_taxonomy():
     assert len(body["questions"]) == len(QUESTIONS)
     assert {m["id"] for m in body["misconceptions"]} == MISCONCEPTION_IDS
     assert "correct_answer" not in body["questions"][0]
+
+
+def test_answer_keys_cover_every_question():
+    body = client_replying({}).get("/api/answer-keys").json()
+    assert set(body) == set(QUESTIONS_BY_ID)
+    probe = QUESTIONS_BY_ID["probe-engine-off"]
+    assert body["probe-engine-off"] == {"answer": probe.correct_answer, "sound_reasoning": probe.key_idea}
 
 
 def test_every_likely_misconception_exists():

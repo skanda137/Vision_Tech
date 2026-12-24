@@ -60,6 +60,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const getContent = () => request<Content>('/api/content');
 
+export type AnswerKey = { answer: string; sound_reasoning: string };
+
+/** Teacher page only: the Student page never calls this. */
+export const getAnswerKeys = () => request<Record<string, AnswerKey>>('/api/answer-keys');
+
 export const diagnose = (input: DiagnoseInput, signal?: AbortSignal) =>
   request<Diagnosis>('/api/diagnose', {
     method: 'POST',

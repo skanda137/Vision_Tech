@@ -42,6 +42,12 @@ def create_app(get_completer=_env_completer) -> FastAPI:
             ],
         }
 
+    @app.get("/api/answer-keys")
+    def answer_keys() -> dict:
+        """For the Teacher page only. There are no accounts, so anyone who opens
+        this URL can read it; the Student page never requests it."""
+        return {q.id: {"answer": q.correct_answer, "sound_reasoning": q.key_idea} for q in QUESTIONS}
+
     @app.post("/api/diagnose", response_model=Diagnosis)
     def diagnose_answer(request: DiagnoseRequest) -> Diagnosis:
         question = QUESTIONS_BY_ID.get(request.question_id)

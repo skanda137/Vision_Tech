@@ -11,6 +11,11 @@ const CONTENT = {
   ],
 };
 
+const KEYS = {
+  'probe-engine-off': { answer: 'Its speed stays at 3 km/s.', sound_reasoning: 'With no net force there is no acceleration.' },
+  'ball-at-top': { answer: 'Its weight, acting downwards.', sound_reasoning: 'Gravity acts the whole time.' },
+};
+
 const misconception = (answer: string, id: string, evidence: string, answer_correct = false) => ({
   question_id: 'probe-engine-off', answer_correct, reasoning: 'misconception', misconception_id: id,
   evidence, evidence_verified: true, feedback: 'Rethink why.', follow_up: 'What keeps the Moon in orbit?',
@@ -23,6 +28,7 @@ type Reply = { status?: number; body: unknown; raw?: string };
 async function mockApi(page: Page, reply: (answer: string, n: number) => Reply | Promise<Reply>) {
   const seen: string[] = [];
   await page.route('**/api/content', (r) => r.fulfill({ json: CONTENT }));
+  await page.route('**/api/answer-keys', (r) => r.fulfill({ json: KEYS }));
   await page.route('**/api/diagnose', async (r: Route) => {
     const { answer } = r.request().postDataJSON();
     seen.push(answer);
@@ -130,4 +136,22 @@ test('more than 10 answers cannot be sent', async ({ page }) => {
   await page.getByLabel('Student answers, one per line').fill(Array.from({ length: 11 }, (_, i) => `answer ${i}`).join('\n'));
   await expect(page.getByText('11 of 10 answers, remove some to continue')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Analyze class' })).toBeDisabled();
+});
+
+test('teacher sees the answer key for the selected question; the student page never asks for it', async ({ page }) => {
+  const keyRequests: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/answer-keys')) keyRequests.push(page.url()); });
+  await mockApi(page, () => ({ body: sound }));
+
+  await page.goto('/#/student');
+  await expect(page.getByLabel('Your answer, and why')).toBeVisible();
+  expect(keyRequests).toEqual([]);
+  await expect(page.getByText('Its speed stays at 3 km/s.')).toHaveCount(0);
+
+  await page.goto('/#/teacher?source=live');
+  const key = page.getByRole('region', { name: 'Answer key' });
+  await expect(key.getByText('Its speed stays at 3 km/s.')).toBeVisible();
+  await page.getByLabel('Question').selectOption('ball-at-top');
+  await expect(key.getByText('Its weight, acting downwards.')).toBeVisible();
+  await expect(key.getByText('Gravity acts the whole time.')).toBeVisible();
 });
