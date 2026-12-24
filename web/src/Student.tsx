@@ -1,7 +1,7 @@
 import type { ClipboardEvent, DragEvent } from 'react';
 import { useRef, useState } from 'react';
-import type { Content, Diagnosis } from './api';
-import { ApiError, diagnose, misconceptionName, VERDICT_LABEL, verdictOf } from './api';
+import type { Content, Diagnosis, FollowUpCheck } from './api';
+import { ApiError, checkFollowUp, diagnose, FOLLOW_UP_LABEL, misconceptionName, VERDICT_LABEL, verdictOf } from './api';
 import { Marked, Skeleton } from './components';
 
 const MAX_CHARS = 600;
@@ -19,7 +19,10 @@ function useNoPaste() {
   return { blocked, clear: () => setBlocked(false), handlers: { onPaste: block, onDrop: block } };
 }
 
-type Attempt = { asked: string | null; answer: string; diagnosis: Diagnosis };
+/** The first answer and plain follow-ups carry a diagnosis; a follow-up to a named misconception carries a check. */
+type Attempt =
+  | { asked: string | null; answer: string; diagnosis: Diagnosis; check?: undefined }
+  | { asked: string; answer: string; check: FollowUpCheck; diagnosis?: undefined };
 
 export function Student({ content, questionId, onQuestion }: {
   content: Content;
@@ -41,13 +44,27 @@ export function Student({ content, questionId, onQuestion }: {
     setPending(true);
     setError(null);
     try {
-      const diagnosis = await diagnose({
-        question_id: question.id,
-        answer: asked ? attempts[0].answer : text,
-        ...(asked ? { follow_up_question: asked, follow_up_answer: text } : {}),
-      });
+      const first = attempts[0]?.diagnosis;
+      let next: Attempt;
+      if (asked && first?.reasoning === 'misconception' && first.misconception_id) {
+        const check = await checkFollowUp({
+          question_id: question.id,
+          answer: attempts[0].answer,
+          misconception_id: first.misconception_id,
+          follow_up_question: asked,
+          follow_up_answer: text,
+        });
+        next = { asked, answer: text, check };
+      } else {
+        const diagnosis = await diagnose({
+          question_id: question.id,
+          answer: asked ? attempts[0].answer : text,
+          ...(asked ? { follow_up_question: asked, follow_up_answer: text } : {}),
+        });
+        next = { asked, answer: text, diagnosis };
+      }
       if (id !== run.current) return;
-      setAttempts((prev) => (asked ? [...prev, { asked, answer: text, diagnosis }] : [{ asked: null, answer: text, diagnosis }]));
+      setAttempts((prev) => (asked ? [...prev, next] : [next]));
       setFollowAnswer('');
     } catch (e) {
       if (id !== run.current) return;
@@ -58,8 +75,12 @@ export function Student({ content, questionId, onQuestion }: {
   }
 
   const last = attempts.at(-1);
-  const followUp = last?.diagnosis.follow_up ?? null;
-  const canFollow = followUp !== null && attempts.length < MAX_ATTEMPTS;
+  const first = attempts[0]?.diagnosis;
+  // After a named misconception, the same follow-up is asked again until it is fixed.
+  const checking = first?.reasoning === 'misconception' && !!first.misconception_id;
+  const followUp = checking ? first.follow_up : (last?.diagnosis?.follow_up ?? null);
+  const fixed = last?.check?.verdict === 'fixed';
+  const canFollow = followUp !== null && !fixed && attempts.length < MAX_ATTEMPTS;
 
   return (
     <div className="student">
@@ -139,7 +160,7 @@ export function Student({ content, questionId, onQuestion }: {
           <ol className="trail" aria-label="Diagnoses">
             {attempts.map((a, i) => (
               <li key={i} className="trail__entry">
-                <Record attempt={a} index={i} content={content} />
+                {a.check ? <CheckRecord attempt={a} index={i} content={content} /> : <Record attempt={a} index={i} content={content} />}
               </li>
             ))}
           </ol>
@@ -167,7 +188,7 @@ export function Student({ content, questionId, onQuestion }: {
               if (followAnswer.trim()) send(followUp, followAnswer.trim());
             }}
           >
-            <p className="follow__label">One more question</p>
+            <p className="follow__label">{last?.check ? 'Try this one again' : 'One more question'}</p>
             <p className="follow__q">{followUp}</p>
             <label className="visually-hidden" htmlFor="follow">Your answer to the follow-up</label>
             <textarea
@@ -198,8 +219,26 @@ export function Student({ content, questionId, onQuestion }: {
   );
 }
 
+const CHECK_CLASS = { fixed: 'sound', still_there: 'misconception', needs_reasoning: 'needs-reasoning' } as const;
+
+function CheckRecord({ attempt, index, content }: { attempt: Attempt; index: number; content: Content }) {
+  const c = attempt.check!;
+  return (
+    <article className={`panel record record--${CHECK_CLASS[c.verdict]}`} aria-live="polite">
+      <p className="record__when">{`Follow-up ${index}: checking ${misconceptionName(content.misconceptions, c.misconception_id)}`}</p>
+      <h2 className="record__verdict">{FOLLOW_UP_LABEL[c.verdict]}</h2>
+      <p className="record__asked">{attempt.asked}</p>
+      <blockquote className="record__words">
+        <Marked text={attempt.answer} evidence={c.evidence} />
+      </blockquote>
+      {c.evidence && <p className="hint">The marked words are copied exactly from your answer.</p>}
+      <p className="record__feedback">{c.feedback}</p>
+    </article>
+  );
+}
+
 function Record({ attempt, index, content }: { attempt: Attempt; index: number; content: Content }) {
-  const d = attempt.diagnosis;
+  const d = attempt.diagnosis!;
   const verdict = verdictOf(d);
   const misconception = content.misconceptions.find((m) => m.id === d.misconception_id);
   return (

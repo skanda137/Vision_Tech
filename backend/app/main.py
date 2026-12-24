@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .content import MISCONCEPTIONS, QUESTIONS, QUESTIONS_BY_ID
 from .diagnose import Completer, Diagnosis, DiagnoseRequest, InvalidModelOutput, diagnose
+from .follow_up import FollowUpRequest, FollowUpResult, check_follow_up
 from .model import ChatCompleter, ModelUnavailable
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -57,6 +58,20 @@ def create_app(get_completer=_env_completer) -> FastAPI:
             raise HTTPException(422, "The answer is empty.")
         try:
             return diagnose(question, request, get_completer())
+        except ModelUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except InvalidModelOutput as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/follow-up-check", response_model=FollowUpResult)
+    def follow_up_check(request: FollowUpRequest) -> FollowUpResult:
+        question = QUESTIONS_BY_ID.get(request.question_id)
+        if question is None:
+            raise HTTPException(404, f"Unknown question: {request.question_id}.")
+        if not request.follow_up_answer.strip():
+            raise HTTPException(422, "The answer is empty.")
+        try:
+            return check_follow_up(question, request, get_completer())
         except ModelUnavailable as exc:
             raise HTTPException(503, str(exc)) from exc
         except InvalidModelOutput as exc:

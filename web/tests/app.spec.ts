@@ -210,3 +210,80 @@ test('teachers can still paste class answers', async ({ page }) => {
   await expect(page.getByLabel('Student answers, one per line')).toHaveValue('It keeps going.\nIt stops.');
   await expect(page.getByText(PASTE_OFF)).toHaveCount(0);
 });
+
+test('after a named misconception: still there, then fixed on the same follow-up, which ends the loop', async ({ page }) => {
+  await mockApi(page, (a) => ({ body: misconception(a, 'no-gravity-in-space', 'no gravity in space', true) }));
+  const checks: { misconception_id: string; follow_up_question: string; follow_up_answer: string }[] = [];
+  const verdicts = [
+    { verdict: 'still_there', evidence: 'nothing pulls it', feedback: 'Rethink what acts on it.' },
+    { verdict: 'fixed', evidence: null, feedback: 'Good, gravity reaches that far.' },
+  ];
+  await page.route('**/api/follow-up-check', (r) => {
+    const body = r.request().postDataJSON();
+    checks.push(body);
+    const v = verdicts[checks.length - 1];
+    return r.fulfill({ json: { question_id: 'probe-engine-off', misconception_id: body.misconception_id, evidence_verified: !!v.evidence, ...v } });
+  });
+
+  await page.goto('/#/student');
+  await page.getByLabel('Your answer, and why').fill('It stays at 3 km/s because there is no gravity in space.');
+  await page.getByRole('button', { name: 'Check my reasoning' }).click();
+
+  const follow = page.getByLabel('Your answer to the follow-up');
+  await follow.fill('Nothing pulls it, it just drifts.');
+  await page.getByRole('button', { name: 'Answer the follow-up' }).click();
+  await expect(page.getByRole('heading', { name: 'Still there' })).toBeVisible();
+  await expect(page.locator('mark').last()).toHaveText('Nothing pulls it');
+  await expect(page.getByText('Try this one again')).toBeVisible();
+
+  await follow.fill('Earth’s gravity pulls the Moon toward it all the time.');
+  await page.getByRole('button', { name: 'Answer the follow-up' }).click();
+  await expect(page.getByRole('heading', { name: 'Fixed on this check' })).toBeVisible();
+  await expect(follow).toHaveCount(0);
+
+  expect(checks.map((c) => c.follow_up_question)).toEqual(['What keeps the Moon in orbit?', 'What keeps the Moon in orbit?']);
+  expect(checks[0].misconception_id).toBe('no-gravity-in-space');
+});
+
+test('needs reasoning allows another try, up to three attempts in all', async ({ page }) => {
+  await mockApi(page, (a) => ({ body: misconception(a, 'no-gravity-in-space', 'no gravity in space') }));
+  await page.route('**/api/follow-up-check', (r) =>
+    r.fulfill({ json: { question_id: 'probe-engine-off', misconception_id: 'no-gravity-in-space', verdict: 'needs_reasoning', evidence: null, evidence_verified: false, feedback: 'Say why.' } }),
+  );
+  await page.goto('/#/student');
+  await page.getByLabel('Your answer, and why').fill('It slows because there is no gravity in space.');
+  await page.getByRole('button', { name: 'Check my reasoning' }).click();
+  const follow = page.getByLabel('Your answer to the follow-up');
+  for (const text of ['Gravity.', 'Gravity again.']) {
+    await follow.fill(text);
+    await page.getByRole('button', { name: 'Answer the follow-up' }).click();
+    await expect(page.getByRole('heading', { name: 'Needs reasoning' }).last()).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'Needs reasoning' })).toHaveCount(2);
+  await expect(follow).toHaveCount(0);
+});
+
+test('a malformed follow-up check shows as an error', async ({ page }) => {
+  await mockApi(page, (a) => ({ body: misconception(a, 'no-gravity-in-space', 'no gravity in space') }));
+  await page.route('**/api/follow-up-check', (r) => r.fulfill({ status: 502, json: { detail: "The model reply had a bad 'verdict' field." } }));
+  await page.goto('/#/student');
+  await page.getByLabel('Your answer, and why').fill('It slows because there is no gravity in space.');
+  await page.getByRole('button', { name: 'Check my reasoning' }).click();
+  await page.getByLabel('Your answer to the follow-up').fill('Because gravity is gone.');
+  await page.getByRole('button', { name: 'Answer the follow-up' }).click();
+  await expect(page.getByRole('alert')).toContainText("The model reply had a bad 'verdict' field.");
+});
+
+test('when no misconception was named, the follow-up is diagnosed as before', async ({ page }) => {
+  const seen = await mockApi(page, (_a, n) => ({ body: n === 1 ? unclear : sound }));
+  let checks = 0;
+  await page.route('**/api/follow-up-check', (r) => { checks++; return r.abort(); });
+  await page.goto('/#/student');
+  await page.getByLabel('Your answer, and why').fill('Same.');
+  await page.getByRole('button', { name: 'Check my reasoning' }).click();
+  await page.getByLabel('Your answer to the follow-up').fill('No net force acts, so it keeps its speed.');
+  await page.getByRole('button', { name: 'Answer the follow-up' }).click();
+  await expect(page.getByRole('heading', { name: 'Sound reasoning' })).toBeVisible();
+  expect(seen).toHaveLength(2);
+  expect(checks).toBe(0);
+});

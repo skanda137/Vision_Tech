@@ -73,6 +73,38 @@ export const diagnose = (input: DiagnoseInput, signal?: AbortSignal) =>
     signal,
   });
 
+export type FollowUpVerdict = 'fixed' | 'still_there' | 'needs_reasoning';
+
+export type FollowUpCheck = {
+  question_id: string;
+  misconception_id: string;
+  verdict: FollowUpVerdict;
+  evidence: string | null;
+  evidence_verified: boolean;
+  feedback: string;
+};
+
+export type FollowUpInput = {
+  question_id: string;
+  answer: string;
+  misconception_id: string;
+  follow_up_question: string;
+  follow_up_answer: string;
+};
+
+export const checkFollowUp = (input: FollowUpInput) =>
+  request<FollowUpCheck>('/api/follow-up-check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+export const FOLLOW_UP_LABEL: Record<FollowUpVerdict, string> = {
+  fixed: 'Fixed on this check',
+  still_there: 'Still there',
+  needs_reasoning: 'Needs reasoning',
+};
+
 /** One label per result, used everywhere a result is shown or exported. */
 export type Verdict = 'sound' | 'right-wrong-reason' | 'misconception' | 'needs-reasoning' | 'incorrect';
 
