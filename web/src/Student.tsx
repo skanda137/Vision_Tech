@@ -1,3 +1,4 @@
+import type { ClipboardEvent, DragEvent } from 'react';
 import { useRef, useState } from 'react';
 import type { Content, Diagnosis } from './api';
 import { ApiError, diagnose, misconceptionName, VERDICT_LABEL, verdictOf } from './api';
@@ -5,6 +6,18 @@ import { Marked, Skeleton } from './components';
 
 const MAX_CHARS = 600;
 const MAX_ATTEMPTS = 3;
+
+const PASTE_OFF = 'Pasting is off. Type your answer in your own words.';
+
+/** Stops a quick paste or drop. Voice typing and keyboard suggestions still get through. */
+function useNoPaste() {
+  const [blocked, setBlocked] = useState(false);
+  const block = (e: ClipboardEvent | DragEvent) => {
+    e.preventDefault();
+    setBlocked(true);
+  };
+  return { blocked, clear: () => setBlocked(false), handlers: { onPaste: block, onDrop: block } };
+}
 
 type Attempt = { asked: string | null; answer: string; diagnosis: Diagnosis };
 
@@ -20,6 +33,8 @@ export function Student({ content, questionId, onQuestion }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = useRef(0);
+  const mainPaste = useNoPaste();
+  const followPaste = useNoPaste();
 
   async function send(asked: string | null, text: string) {
     const id = ++run.current;
@@ -86,7 +101,10 @@ export function Student({ content, questionId, onQuestion }: {
             maxLength={MAX_CHARS}
             value={answer}
             placeholder="Give the answer, then the reason in a sentence."
+            aria-describedby={mainPaste.blocked ? 'answer-paste' : undefined}
+            {...mainPaste.handlers}
             onChange={(e) => {
+              mainPaste.clear();
               setAnswer(e.target.value);
               if (attempts.length || error) {
                 run.current++;
@@ -96,6 +114,7 @@ export function Student({ content, questionId, onQuestion }: {
               }
             }}
           />
+          {mainPaste.blocked && <p id="answer-paste" className="hint is-bad" role="status">{PASTE_OFF}</p>}
           <div className="ask__row">
             <span className="hint measured">{answer.length} / {MAX_CHARS}</span>
             <button
@@ -158,8 +177,14 @@ export function Student({ content, questionId, onQuestion }: {
               maxLength={MAX_CHARS}
               value={followAnswer}
               placeholder="Answer, and say why."
-              onChange={(e) => setFollowAnswer(e.target.value)}
+              aria-describedby={followPaste.blocked ? 'follow-paste' : undefined}
+              {...followPaste.handlers}
+              onChange={(e) => {
+                followPaste.clear();
+                setFollowAnswer(e.target.value);
+              }}
             />
+            {followPaste.blocked && <p id="follow-paste" className="hint is-bad" role="status">{PASTE_OFF}</p>}
             <div className="ask__row">
               <span className="hint">Your first answer is sent with it.</span>
               <button type="submit" className="btn btn--primary" disabled={!followAnswer.trim()}>

@@ -167,7 +167,7 @@ mark { padding: 0 var(--space-3xs); border-radius: 2px; background: var(--color-
 .key { border-left: 2px solid var(--color-cool); }
 .key__list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-md); margin-bottom: var(--space-sm); }
 .key__list dt { font-size: var(--text-sm); color: var(--color-muted); margin-bottom: var(--space-2xs); }
-.key__list dd { color: var(--color-ink); max-width: var(--text-reading); }
+.key__list dd { margin: 0; color: var(--color-ink); max-width: 65ch; }
 @media (max-width: 40rem) { .key__list { grid-template-columns: minmax(0, 1fr); } }
 .action { border-left: 2px solid var(--color-accent); }
 .action__name { font-size: var(--text-xl); color: var(--color-ink); line-height: 1.2; }

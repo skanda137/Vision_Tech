@@ -155,3 +155,58 @@ test('teacher sees the answer key for the selected question; the student page ne
   await expect(key.getByText('Its weight, acting downwards.')).toBeVisible();
   await expect(key.getByText('Gravity acts the whole time.')).toBeVisible();
 });
+
+const PASTE_OFF = 'Pasting is off. Type your answer in your own words.';
+
+async function pasteInto(page: Page, label: string, text: string) {
+  await page.getByLabel(label).evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', t);
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+    if (el.dispatchEvent(event)) (el as HTMLTextAreaElement).value += t; // what the browser would do if not blocked
+  }, text);
+}
+
+async function dropInto(page: Page, label: string, text: string) {
+  await page.getByLabel(label).evaluate((el, t) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', t);
+    const event = new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true });
+    if (el.dispatchEvent(event)) (el as HTMLTextAreaElement).value += t;
+  }, text);
+}
+
+test('students cannot paste or drop into either answer box; typing clears the notice', async ({ page }) => {
+  await mockApi(page, (a) => ({ body: misconception(a, 'no-gravity-in-space', 'no gravity in space') }));
+  await page.goto('/#/student');
+  const box = page.getByLabel('Your answer, and why');
+
+  await pasteInto(page, 'Your answer, and why', 'Copied from somewhere.');
+  await expect(box).toHaveValue('');
+  await expect(page.getByText(PASTE_OFF)).toBeVisible();
+  await box.pressSequentially('It stops');
+  await expect(page.getByText(PASTE_OFF)).toHaveCount(0);
+
+  await box.fill('');
+  await dropInto(page, 'Your answer, and why', 'Dragged in.');
+  await expect(box).toHaveValue('');
+  await expect(page.getByText(PASTE_OFF)).toBeVisible();
+
+  await box.fill('It slows down because there is no gravity in space.');
+  await page.getByRole('button', { name: 'Check my reasoning' }).click();
+  const follow = page.getByLabel('Your answer to the follow-up');
+  await expect(follow).toBeVisible();
+  await pasteInto(page, 'Your answer to the follow-up', 'Copied answer.');
+  await expect(follow).toHaveValue('');
+  await dropInto(page, 'Your answer to the follow-up', 'Dragged answer.');
+  await expect(follow).toHaveValue('');
+  await expect(page.getByText(PASTE_OFF)).toBeVisible();
+});
+
+test('teachers can still paste class answers', async ({ page }) => {
+  await mockApi(page, () => ({ body: sound }));
+  await page.goto('/#/teacher?source=live');
+  await pasteInto(page, 'Student answers, one per line', 'It keeps going.\nIt stops.');
+  await expect(page.getByLabel('Student answers, one per line')).toHaveValue('It keeps going.\nIt stops.');
+  await expect(page.getByText(PASTE_OFF)).toHaveCount(0);
+});
