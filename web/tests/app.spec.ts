@@ -301,3 +301,94 @@ test('a sound reason with no clear answer shows "No clear answer", never "Sound 
   await expect(page.locator('.stats div', { hasText: 'Sound reasoning' }).locator('dd')).toHaveText('0');
   await expect(page.locator('.stats div', { hasText: 'No clear answer' }).locator('dd')).toHaveText('1');
 });
+
+// --- Live class: the phone page ----------------------------------------------------------
+
+const LIVE = { code: 'ABC234', phase: 'answering', question: { id: 'vacuum-drop', topic: 'Free fall', prompt: 'Which lands first in a vacuum?' } };
+
+async function mockLive(page: Page, opts: { followUp?: () => string | null; ended?: boolean } = {}) {
+  const sent: { answers: string[]; followUps: string[] } = { answers: [], followUps: [] };
+  let answeredFollowUp = false;
+  await page.route('**/api/content', (r) => r.fulfill({ json: CONTENT }));
+  await page.route('**/api/live/**', async (r) => {
+    const url = new URL(r.request().url());
+    if (opts.ended) return r.fulfill({ status: 404, json: { detail: 'This session has ended. Ask your teacher for a new code.' } });
+    if (url.pathname === '/api/live/ABC234') return r.fulfill({ json: LIVE });
+    if (url.pathname === '/api/live/ABC234/answers') {
+      sent.answers.push(r.request().postDataJSON().answer);
+      return r.fulfill({ json: { student_id: 'server-issued-id', label: 'R01' } });
+    }
+    if (url.pathname === '/api/live/ABC234/students/server-issued-id') {
+      const q = opts.followUp?.() ?? null;
+      return r.fulfill({ json: { ...LIVE, phase: q ? 'follow_up' : 'answering', follow_up_question: q, follow_up_answered: answeredFollowUp } });
+    }
+    if (url.pathname === '/api/live/ABC234/students/server-issued-id/follow-up') {
+      sent.followUps.push(r.request().postDataJSON().answer);
+      answeredFollowUp = true;
+      return r.fulfill({ json: { ok: true } });
+    }
+    return r.fulfill({ status: 404, json: { detail: 'Unknown code.' } });
+  });
+  return sent;
+}
+
+test('phone: type the code, answer (paste blocked), see Received, then answer the follow-up', async ({ page }) => {
+  let followUp: string | null = null;
+  const sent = await mockLive(page, { followUp: () => followUp });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/join');
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
+
+  await page.getByLabel('Class code').fill('abc234');
+  await page.getByRole('button', { name: 'Join' }).click();
+  await expect(page.getByText('Which lands first in a vacuum?')).toBeVisible();
+  await expect(page).toHaveURL(/#\/join\?code=ABC234$/);
+
+  await pasteInto(page, 'Your answer, and why', 'Copied.');
+  await expect(page.getByLabel('Your answer, and why')).toHaveValue('');
+  await expect(page.getByText(PASTE_OFF)).toBeVisible();
+
+  await page.getByLabel('Your answer, and why').fill('The bowling ball, it is heavier.');
+  await page.getByRole('button', { name: 'Send answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Received' })).toBeVisible();
+  expect(sent.answers).toEqual(['The bowling ball, it is heavier.']);
+
+  followUp = 'On the Moon, which lands first, a hammer or a feather?';
+  await expect(page.getByText(followUp)).toBeVisible({ timeout: 5000 });
+  await pasteInto(page, 'Your answer to the follow-up', 'Copied.');
+  await expect(page.getByLabel('Your answer to the follow-up')).toHaveValue('');
+  await page.getByLabel('Your answer to the follow-up').fill('Together, there is no air.');
+  await page.getByRole('button', { name: 'Send answer' }).click();
+  await expect(page.getByText('That\'s everything for this round. Thanks.')).toBeVisible();
+  expect(sent.followUps).toEqual(['Together, there is no air.']);
+});
+
+test('phone: a reload after answering still shows Received, using the server-issued id', async ({ page }) => {
+  await mockLive(page);
+  await page.goto('/#/join?code=ABC234');
+  await page.getByLabel('Your answer, and why').fill('Same time.');
+  await page.getByRole('button', { name: 'Send answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Received' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('misconception-radar-live-ABC234'))).toBe('server-issued-id');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Received' })).toBeVisible();
+  await expect(page.getByLabel('Your answer, and why')).toHaveCount(0);
+});
+
+test('phone: an ended session says so and offers a new code', async ({ page }) => {
+  await mockLive(page, { ended: true });
+  await page.goto('/#/join?code=ABC234');
+  await expect(page.getByRole('heading', { name: 'Session ended' })).toBeVisible();
+  await expect(page.getByText('Ask your teacher for a new code.')).toBeVisible();
+  await page.getByRole('button', { name: 'Enter a new code' }).click();
+  await expect(page.getByLabel('Class code')).toBeVisible();
+});
+
+test('phone: a wrong code shows the server message and stays on the code form', async ({ page }) => {
+  await mockLive(page);
+  await page.goto('/#/join');
+  await page.getByLabel('Class code').fill('ZZZ999');
+  await page.getByRole('button', { name: 'Join' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Unknown code.');
+  await expect(page.getByLabel('Class code')).toBeVisible();
+});

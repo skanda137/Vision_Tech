@@ -63,14 +63,14 @@
 }
 
 .field-label { display: block; margin-bottom: var(--space-xs); font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); }
-textarea, select { width: 100%; padding: var(--space-sm) var(--space-md); background: var(--color-paper-3); color: var(--color-ink); border: var(--rule-hair) solid var(--color-muted); border-radius: var(--radius-pill); line-height: 1.5; transition: border-color var(--dur-short) var(--ease-out); }
+textarea, select, .join__code { width: 100%; padding: var(--space-sm) var(--space-md); background: var(--color-paper-3); color: var(--color-ink); border: var(--rule-hair) solid var(--color-muted); border-radius: var(--radius-pill); line-height: 1.5; transition: border-color var(--dur-short) var(--ease-out); }
 textarea { resize: vertical; min-height: 6.5rem; }
 select { min-height: var(--control-h); text-overflow: ellipsis; }
-textarea::placeholder { color: var(--color-muted); opacity: 0.8; }
-textarea:focus-visible, select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+textarea::placeholder, .join__code::placeholder { color: var(--color-muted); opacity: 0.8; }
+textarea:focus-visible, select:focus-visible, .join__code:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 textarea:disabled, select:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (hover: hover) {
-  textarea:hover, select:hover { border-color: var(--color-ink-2); }
+  textarea:hover, select:hover, .join__code:hover { border-color: var(--color-ink-2); }
 }
 
 .chip { display: inline-flex; align-items: center; padding: var(--space-3xs) var(--space-xs); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-chip); font-size: var(--text-sm); font-weight: 500; color: var(--color-ink); white-space: nowrap; }
@@ -164,6 +164,9 @@ mark { padding: 0 var(--space-3xs); border-radius: 2px; background: var(--color-
 .stats__note { margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-accent); }
 
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-md); }
+.join { display: grid; gap: var(--space-md); max-width: 40rem; }
+.join__code { width: 100%; min-height: var(--control-h); font-size: var(--text-xl); letter-spacing: 0.2em; text-transform: uppercase; }
+.join__go { width: 100%; margin-top: var(--space-md); }
 .key { border-left: 2px solid var(--color-cool); }
 .key__list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-md); margin-bottom: var(--space-sm); }
 .key__list dt { font-size: var(--text-sm); color: var(--color-muted); margin-bottom: var(--space-2xs); }

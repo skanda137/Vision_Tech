@@ -2,20 +2,29 @@ import { useEffect, useState } from 'react';
 import type { Content, Source } from './api';
 import { ApiError, getContent } from './api';
 import { Skeleton } from './components';
+import { Join } from './Join';
 import { Student } from './Student';
 import { Teacher } from './Teacher';
 
-type Route = { page: 'student'; q: string | null } | { page: 'teacher'; source: Source };
+type Route =
+  | { page: 'student'; q: string | null }
+  | { page: 'teacher'; source: Source }
+  | { page: 'join'; code: string | null };
 
 function parseHash(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
+  if (path === 'join') return { page: 'join', code: params.get('code')?.trim().toUpperCase() || null };
   if (path === 'teacher') return { page: 'teacher', source: params.get('source') === 'sample' ? 'sample' : 'live' };
   return { page: 'student', q: params.get('q') };
 }
 
 const hrefOf = (r: Route) =>
-  r.page === 'teacher' ? `#/teacher?source=${r.source}` : `#/student${r.q ? `?q=${r.q}` : ''}`;
+  r.page === 'teacher'
+    ? `#/teacher?source=${r.source}`
+    : r.page === 'join'
+      ? `#/join${r.code ? `?code=${r.code}` : ''}`
+      : `#/student${r.q ? `?q=${r.q}` : ''}`;
 
 function useRoute(): [Route, (r: Route) => void] {
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
@@ -49,10 +58,10 @@ export default function App() {
       <header className="topbar">
         <div className="container topbar__inner">
           <a className="wordmark" href="#/student" aria-label="Misconception Radar, home">Misconception Radar</a>
-          <nav aria-label="Pages" className="tabs">
+          {route.page !== 'join' && <nav aria-label="Pages" className="tabs">
             <a href="#/student" aria-current={route.page === 'student' ? 'page' : undefined}>Student</a>
             <a href="#/teacher?source=live" aria-current={route.page === 'teacher' ? 'page' : undefined}>Teacher</a>
-          </nav>
+          </nav>}
           <button type="button" className="linkbtn" aria-label="How it works" onClick={() => (document.getElementById('about') as HTMLDialogElement).showModal()}>
             <span className="linkbtn__long">How it works</span>
             <span className="linkbtn__short" aria-hidden="true">About</span>
@@ -62,15 +71,20 @@ export default function App() {
 
       <main id="main" className="container page">
         <header className="page__head">
-          <h1>{route.page === 'student' ? 'The right answer is half of it' : 'See what your class believes'}</h1>
+          <h1>{route.page === 'join' ? 'Join your class' : route.page === 'student' ? 'The right answer is half of it' : 'See what your class believes'}</h1>
           <p className="lead">
-            {route.page === 'student'
-              ? 'Answer a physics question and say why. We check the reason, not only the result.'
-              : 'Paste one question’s answers. See which misconceptions are common and what to teach next.'}
+            {route.page === 'join'
+              ? 'Answer on this phone, in your own words. Your teacher sees the class results, not your name.'
+              : route.page === 'student'
+                ? 'Answer a physics question and say why. We check the reason, not only the result.'
+                : 'Paste one question’s answers. See which misconceptions are common and what to teach next.'}
           </p>
         </header>
 
-        {error ? (
+        {route.page === 'join' ? (
+          // key: a new code in the link starts a fresh join
+          <Join key={route.code ?? ''} code={route.code} onCode={(code) => window.history.replaceState(null, '', hrefOf({ page: 'join', code }))} />
+        ) : error ? (
           <section className="panel panel--error" role="alert">
             <h2>The questions did not load</h2>
             <p>{error}</p>

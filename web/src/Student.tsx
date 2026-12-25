@@ -1,23 +1,11 @@
-import type { ClipboardEvent, DragEvent } from 'react';
 import { useRef, useState } from 'react';
 import type { Content, Diagnosis, FollowUpCheck } from './api';
 import { ApiError, checkFollowUp, diagnose, FOLLOW_UP_LABEL, misconceptionName, VERDICT_LABEL, verdictOf } from './api';
 import { Marked, Skeleton } from './components';
+import { PASTE_OFF, useNoPaste } from './noPaste';
 
 const MAX_CHARS = 600;
 const MAX_ATTEMPTS = 3;
-
-const PASTE_OFF = 'Pasting is off. Type your answer in your own words.';
-
-/** Stops a quick paste or drop. Voice typing and keyboard suggestions still get through. */
-function useNoPaste() {
-  const [blocked, setBlocked] = useState(false);
-  const block = (e: ClipboardEvent | DragEvent) => {
-    e.preventDefault();
-    setBlocked(true);
-  };
-  return { blocked, clear: () => setBlocked(false), handlers: { onPaste: block, onDrop: block } };
-}
 
 /** The first answer and plain follow-ups carry a diagnosis; a follow-up to a named misconception carries a check. */
 type Attempt =

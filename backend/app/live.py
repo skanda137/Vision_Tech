@@ -25,11 +25,11 @@ SESSION_SECONDS = 2 * 60 * 60
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 CODE_LENGTH = 6
 
-# DRAFT, awaiting approval: one follow-up per misconception, each a new situation.
+# Approved 25 Dec 2026: one follow-up per misconception, each a new situation.
 # None of them states the answer to any of the 8 questions.
 LIVE_FOLLOW_UPS: dict[str, str] = {
-    "motion-needs-force": "A curling stone is let go and slides across nearly frictionless ice. "
-    "What keeps it moving, and what would make it stop? Explain.",
+    "motion-needs-force": "A curling stone has been let go and is sliding across nearly frictionless "
+    "ice. Is a forward force acting on it? What does that mean for its speed? Explain.",
     "heavier-falls-faster": "On the Moon, where there is no air, an astronaut drops a hammer and a "
     "feather from the same height at the same moment. Which reaches the ground first? Explain.",
     "pair-forces-cancel": "Standing on a skateboard, you push on a wall and the wall pushes back on "

@@ -27,7 +27,13 @@ export type DiagnoseInput = {
   follow_up_answer?: string;
 };
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  status: number | null;
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.status = status;
+  }
+}
 
 function detailOf(body: unknown): string | null {
   if (!body || typeof body !== 'object' || !('detail' in body)) return null;
@@ -52,7 +58,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = null;
   }
   if (!response.ok) {
-    throw new ApiError(detailOf(body) ?? `The server is unavailable (${response.status}). Try again.`);
+    throw new ApiError(detailOf(body) ?? `The server is unavailable (${response.status}). Try again.`, response.status);
   }
   if (body === null) throw new ApiError('The server sent an empty or unreadable reply.');
   return body as T;
@@ -72,6 +78,27 @@ export const diagnose = (input: DiagnoseInput, signal?: AbortSignal) =>
     body: JSON.stringify(input),
     signal,
   });
+
+// --- Live class: the phone's side ---------------------------------------------------------
+
+export type LivePublic = { code: string; phase: 'answering' | 'follow_up'; question: Question };
+export type LiveStudent = LivePublic & { follow_up_question: string | null; follow_up_answered: boolean };
+
+const postJson = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+const codePath = (code: string) => `/api/live/${encodeURIComponent(code.trim().toUpperCase())}`;
+
+export const getLive = (code: string) => request<LivePublic>(codePath(code));
+export const sendLiveAnswer = (code: string, answer: string) =>
+  request<{ student_id: string; label: string }>(`${codePath(code)}/answers`, postJson({ answer }));
+export const getLiveStudent = (code: string, id: string) =>
+  request<LiveStudent>(`${codePath(code)}/students/${encodeURIComponent(id)}`);
+export const sendLiveFollowUp = (code: string, id: string, answer: string) =>
+  request<{ ok: true }>(`${codePath(code)}/students/${encodeURIComponent(id)}/follow-up`, postJson({ answer }));
 
 export type FollowUpVerdict = 'fixed' | 'still_there' | 'needs_reasoning';
 
