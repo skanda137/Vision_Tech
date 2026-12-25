@@ -20,6 +20,7 @@ const CHIP_TONE: Record<Verdict, string> = {
   'right-wrong-reason': 'chip--person',
   misconception: 'chip--bad',
   'needs-reasoning': 'chip--quiet',
+  'no-answer': 'chip--quiet',
   incorrect: 'chip--bad',
 };
 

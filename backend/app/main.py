@@ -4,12 +4,16 @@ import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+import segno
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
 from .content import MISCONCEPTIONS, QUESTIONS, QUESTIONS_BY_ID
-from .diagnose import Completer, Diagnosis, DiagnoseRequest, InvalidModelOutput, diagnose
+from .diagnose import MAX_ANSWER_CHARS, Completer, Diagnosis, DiagnoseRequest, InvalidModelOutput, diagnose
 from .follow_up import FollowUpRequest, FollowUpResult, check_follow_up
+from .live import MAX_STUDENTS, LiveClass, LiveError, Session, Student
 from .model import ChatCompleter, ModelUnavailable
 
 NO_REASONING_FEEDBACK = "You haven't said why yet. What makes you think so?"
@@ -22,8 +26,37 @@ def _env_completer() -> Completer:
     return ChatCompleter.from_env()
 
 
-def create_app(get_completer=_env_completer) -> FastAPI:
+class StartLive(BaseModel):
+    question_id: str
+
+
+class LiveAnswer(BaseModel):
+    answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
+
+
+def _row(s: Student) -> dict:
+    return {
+        "label": s.label,
+        "answer": s.answer,
+        "status": s.status,
+        "diagnosis": s.diagnosis.model_dump() if s.diagnosis else None,
+        "error": s.error,
+        "follow_up_question": s.follow_up_question,
+        "follow_up_answer": s.follow_up_answer,
+        "check_status": s.check_status,
+        "check": s.check.model_dump() if s.check else None,
+        "check_error": s.check_error,
+    }
+
+
+def _public(session: Session) -> dict:
+    q = QUESTIONS_BY_ID[session.question_id]
+    return {"code": session.code, "phase": session.phase, "question": {"id": q.id, "topic": q.topic, "prompt": q.prompt}}
+
+
+def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> FastAPI:
     app = FastAPI(title="Misconception Radar")
+    live = live or LiveClass(lambda: get_completer())
 
     @app.get("/api/health")
     def health() -> dict:
@@ -84,6 +117,64 @@ def create_app(get_completer=_env_completer) -> FastAPI:
             raise HTTPException(503, str(exc)) from exc
         except InvalidModelOutput as exc:
             raise HTTPException(502, str(exc)) from exc
+
+    def live_call(fn, *args):
+        try:
+            return fn(*args)
+        except LiveError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
+    @app.post("/api/live")
+    def live_start(body: StartLive) -> dict:
+        session = live_call(live.start, body.question_id)
+        return {"code": session.code, "teacher_token": session.teacher_token, "max_students": MAX_STUDENTS}
+
+    @app.get("/api/live/{code}")
+    def live_public(code: str) -> dict:
+        return _public(live_call(live.public, code))
+
+    @app.get("/api/live/{code}/qr.svg")
+    def live_qr(code: str, request: Request) -> Response:
+        session = live_call(live.public, code)
+        # The link uses the host the teacher's browser used, so open the Teacher page
+        # by the laptop's network address for phones to reach it.
+        url = f"{str(request.base_url).rstrip('/')}/#/join?code={session.code}"
+        svg = segno.make(url, error="m").svg_inline(scale=8, border=2, dark="#000", light="#fff")
+        return Response(svg, media_type="image/svg+xml")
+
+    @app.post("/api/live/{code}/answers")
+    def live_answer(code: str, body: LiveAnswer) -> dict:
+        student = live_call(live.submit_answer, code, body.answer)
+        return {"student_id": student.id, "label": student.label}
+
+    @app.get("/api/live/{code}/students/{student_id}")
+    def live_student(code: str, student_id: str) -> dict:
+        session, student = live_call(live.student, code, student_id)
+        # Phones never see the diagnosis: only that it arrived, and later the follow-up.
+        return {
+            **_public(session),
+            "follow_up_question": student.follow_up_question,
+            "follow_up_answered": student.follow_up_answer is not None,
+        }
+
+    @app.post("/api/live/{code}/students/{student_id}/follow-up")
+    def live_student_follow_up(code: str, student_id: str, body: LiveAnswer) -> dict:
+        live_call(live.submit_follow_up, code, student_id, body.answer)
+        return {"ok": True}
+
+    @app.get("/api/live/{code}/teacher")
+    def live_teacher(code: str, x_teacher_token: str | None = Header(default=None)) -> dict:
+        session = live_call(live.teacher_view, code, x_teacher_token)
+        return {
+            **_public(session),
+            "max_students": MAX_STUDENTS,
+            "queued": live.queued(session),
+            "students": [_row(s) for s in session.students.values()],
+        }
+
+    @app.post("/api/live/{code}/follow-up")
+    def live_follow_up(code: str, x_teacher_token: str | None = Header(default=None)) -> dict:
+        return {"sent": live_call(live.send_follow_up, code, x_teacher_token)}
 
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

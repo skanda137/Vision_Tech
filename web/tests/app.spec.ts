@@ -289,3 +289,15 @@ test('when no misconception was named, the follow-up is diagnosed as before', as
   expect(seen).toHaveLength(2);
   expect(checks).toBe(0);
 });
+
+test('a sound reason with no clear answer shows "No clear answer", never "Sound reasoning"', async ({ page }) => {
+  const noAnswer = { ...sound, answer_correct: null };
+  await mockApi(page, () => ({ body: noAnswer }));
+  await analyze(page, ['Once the engine shuts off, thrust drops to zero, it does not take fuel just to coast.']);
+  await expect(page.getByText('1 of 1 analyzed')).toBeVisible();
+  const row = page.getByRole('row', { name: /R01/ });
+  await expect(row.getByText('No clear answer')).toBeVisible();
+  await expect(row.getByText('Sound reasoning')).toHaveCount(0);
+  await expect(page.locator('.stats div', { hasText: 'Sound reasoning' }).locator('dd')).toHaveText('0');
+  await expect(page.locator('.stats div', { hasText: 'No clear answer' }).locator('dd')).toHaveText('1');
+});

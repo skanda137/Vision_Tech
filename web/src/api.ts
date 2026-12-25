@@ -106,16 +106,18 @@ export const FOLLOW_UP_LABEL: Record<FollowUpVerdict, string> = {
 };
 
 /** One label per result, used everywhere a result is shown or exported. */
-export type Verdict = 'sound' | 'right-wrong-reason' | 'misconception' | 'needs-reasoning' | 'incorrect';
+export type Verdict = 'sound' | 'no-answer' | 'right-wrong-reason' | 'misconception' | 'needs-reasoning' | 'incorrect';
 
 export function verdictOf(d: Diagnosis): Verdict {
   if (d.reasoning === 'unclear') return 'needs-reasoning';
   if (d.reasoning === 'misconception') return d.answer_correct ? 'right-wrong-reason' : 'misconception';
-  return d.answer_correct === false ? 'incorrect' : 'sound';
+  if (d.answer_correct === null) return 'no-answer'; // a sound reason with no answer is not "Sound reasoning"
+  return d.answer_correct ? 'sound' : 'incorrect';
 }
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
   sound: 'Sound reasoning',
+  'no-answer': 'No clear answer',
   'right-wrong-reason': 'Right answer, wrong reason',
   misconception: 'Misconception',
   'needs-reasoning': 'Needs reasoning',

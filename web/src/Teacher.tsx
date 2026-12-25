@@ -223,6 +223,7 @@ function ClassResults({ content, source, questionId, rows, incomplete, failure, 
   const rightWrong = count('right-wrong-reason');
   const needs = count('needs-reasoning');
   const other = count('incorrect');
+  const noAnswer = count('no-answer');
 
   const bars = content.misconceptions
     .map((m) => ({ id: m.id, label: m.name, count: done.filter((r) => r.diagnosis!.misconception_id === m.id).length }))
@@ -275,6 +276,7 @@ function ClassResults({ content, source, questionId, rows, incomplete, failure, 
           <p className="stats__note">{rightWrong} with the right answer</p>
         </div>
         <div><dt>Needs reasoning</dt><dd className="measured">{needs}</dd></div>
+        {noAnswer > 0 && <div><dt>No clear answer</dt><dd className="measured">{noAnswer}</dd></div>}
         {other > 0 && <div><dt>Wrong, unnamed</dt><dd className="measured">{other}</dd></div>}
       </dl>
 
