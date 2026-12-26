@@ -439,6 +439,8 @@ test('live class: start shows the code, QR and link; rows and bars fill as answe
   await page.getByRole('button', { name: 'Start live class' }).click();
 
   await expect(page.getByText('ABC234', { exact: true })).toBeVisible();
+  await expect(page.getByText('Students scan the code and answer on their phones. Watch the misconceptions appear, then send a follow-up.')).toBeVisible();
+  await expect(page.getByText('Paste one question’s answers', { exact: false })).toHaveCount(0);
   await expect(page.getByRole('img', { name: /QR code for the join link, class code ABC234/ })).toBeVisible();
   await expect(page.getByText(/#\/join\?code=ABC234$/)).toBeVisible();
   await expect(page.getByText('Phones cannot reach this address.', { exact: false })).toBeVisible(); // the tests run on 127.0.0.1

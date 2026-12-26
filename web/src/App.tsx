@@ -77,7 +77,9 @@ export default function App() {
               ? 'Answer on this phone, in your own words. Your teacher sees the class results, not your name.'
               : route.page === 'student'
                 ? 'Answer a physics question and say why. We check the reason, not only the result.'
-                : 'Paste one question’s answers. See which misconceptions are common and what to teach next.'}
+                : route.source === 'room'
+                  ? 'Students scan the code and answer on their phones. Watch the misconceptions appear, then send a follow-up.'
+                  : 'Paste one question’s answers. See which misconceptions are common and what to teach next.'}
           </p>
         </header>
 
