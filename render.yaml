@@ -1,0 +1,24 @@
+# Render Blueprint: one paid instance, one process, Docker build.
+# Secrets marked sync: false are typed into the Render dashboard when the service is created.
+services:
+  - type: web
+    name: misconception-radar
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: 0.5c-512mb        # smallest paid instance; free instances spin down and would end live classes
+    numInstances: 1         # live classes live in one process's memory: never scale out
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeployTrigger: off  # every deploy restarts the app and ends live classes, so deploy by hand
+    envVars:
+      - key: MODEL_API_KEY
+        sync: false
+      - key: MODEL_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: MODEL_NAME
+        value: openai/gpt-oss-120b
+      - key: MIN_CALL_INTERVAL_SECONDS
+        sync: false         # 7.5 on Groq's free plan; lower only after a paid plan's limits are confirmed
+      - key: PUBLIC_BASE_URL
+        sync: false         # the service's https address, e.g. https://misconception-radar.onrender.com

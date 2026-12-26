@@ -149,7 +149,8 @@ export function LiveTeacher({ content, keys, keysError }: {
     );
   }
 
-  const joinLink = `${window.location.origin}${window.location.pathname}#/join?code=${saved.code}`;
+  // The server's link is the QR code's content, so the text always matches what phones scan.
+  const joinLink = view?.join_url ?? `${window.location.origin}${window.location.pathname}#/join?code=${saved.code}`;
   const students = view?.students ?? [];
   const answered = students.length;
   const flaggedRows = students.filter((s) => s.follow_up_question);

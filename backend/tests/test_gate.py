@@ -20,7 +20,7 @@ class FakeClock:
 
 def gate_with_clock():
     clock = FakeClock()
-    return RateGate(clock=clock, sleep=clock.sleep), clock
+    return RateGate(min_interval=7.5, clock=clock, sleep=clock.sleep), clock
 
 
 def headers(left: int, reset: str) -> dict:
@@ -139,3 +139,37 @@ def test_cut_off_reply_is_reported(monkeypatch):
     with pytest.raises(ModelUnavailable, match="cut off"):
         ChatCompleter("https://example.com/v1", "m", "k", gate=gate)("s", "u")
     assert gate.recent[-1] == 1500
+
+
+@pytest.mark.parametrize("value, error", [(None, "is not set"), ("", "is not set"), ("soon", "must be a number"), ("-1", "between 0 and 120")])
+def test_spacing_setting_is_required_and_checked(monkeypatch, value, error):
+    if value is None:
+        monkeypatch.delenv("MIN_CALL_INTERVAL_SECONDS", raising=False)
+    else:
+        monkeypatch.setenv("MIN_CALL_INTERVAL_SECONDS", value)
+    with pytest.raises(RuntimeError, match=error):
+        model.min_interval_from_env()
+
+
+def test_configure_gate_reads_the_setting(monkeypatch):
+    monkeypatch.setenv("MIN_CALL_INTERVAL_SECONDS", "0.2")
+    monkeypatch.setattr(model.GATE, "min_interval", None)
+    model.configure_gate()
+    assert model.GATE.min_interval == 0.2
+
+
+def test_a_gate_without_spacing_refuses_to_send():
+    with pytest.raises(RuntimeError, match="no spacing"):
+        RateGate().wait_turn()
+
+
+def test_server_startup_fails_without_the_setting(monkeypatch):
+    import importlib
+
+    import app.main
+
+    monkeypatch.delenv("MIN_CALL_INTERVAL_SECONDS", raising=False)
+    monkeypatch.setattr(app.main, "load_dotenv", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)
+    with pytest.raises(RuntimeError, match="MIN_CALL_INTERVAL_SECONDS is not set"):
+        importlib.reload(app.main)

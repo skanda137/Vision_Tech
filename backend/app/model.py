@@ -42,7 +42,7 @@ class RateGate:
 
     def __init__(
         self,
-        min_interval: float = 7.5,
+        min_interval: float | None = None,
         token_floor: int = 2000,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
@@ -62,6 +62,8 @@ class RateGate:
 
     def wait_turn(self) -> None:
         """Call with `lock` held, just before sending."""
+        if self.min_interval is None:
+            raise RuntimeError("The rate gate has no spacing: call configure_gate() first.")
         if self.last_sent is not None:
             gap = self.last_sent + self.min_interval - self.clock()
             if gap > 0:
@@ -84,7 +86,29 @@ class RateGate:
             self.tokens_reset_at = self.clock() + reset
 
 
-GATE = RateGate()
+GATE = RateGate()  # spacing comes from MIN_CALL_INTERVAL_SECONDS, see configure_gate()
+
+INTERVAL_SETTING = "MIN_CALL_INTERVAL_SECONDS"
+
+
+def min_interval_from_env() -> float:
+    """Seconds between model calls. Required: 7.5 suits Groq's free plan (10 requests a minute);
+    a paid plan allows far less. There is no default, so a deploy cannot silently use the wrong one."""
+    raw = os.environ.get(INTERVAL_SETTING, "").strip()
+    if not raw:
+        raise RuntimeError(f"{INTERVAL_SETTING} is not set. Use 7.5 on Groq's free plan.")
+    try:
+        value = float(raw)
+    except ValueError:
+        raise RuntimeError(f"{INTERVAL_SETTING} must be a number of seconds, not {raw!r}.") from None
+    if not 0 <= value <= 120:
+        raise RuntimeError(f"{INTERVAL_SETTING} must be between 0 and 120 seconds, not {value}.")
+    return value
+
+
+def configure_gate() -> None:
+    GATE.min_interval = min_interval_from_env()
+    log.info("rate gate: at least %.2f s between model calls", GATE.min_interval)
 
 
 class ChatCompleter:
@@ -96,6 +120,8 @@ class ChatCompleter:
 
     @classmethod
     def from_env(cls) -> "ChatCompleter":
+        if GATE.min_interval is None:
+            configure_gate()  # the server does this at startup; the eval script arrives here
         key = os.environ.get("MODEL_API_KEY", "").strip()
         if not key:
             raise ModelUnavailable("MODEL_API_KEY is not set on the server.")

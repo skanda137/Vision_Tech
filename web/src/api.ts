@@ -114,7 +114,7 @@ export type LiveRow = {
   check: FollowUpCheck | null;
   check_error: string | null;
 };
-export type LiveTeacherView = LivePublic & { max_students: number; queued: number; students: LiveRow[] };
+export type LiveTeacherView = LivePublic & { join_url: string; max_students: number; queued: number; students: LiveRow[] };
 
 const teacherInit = (token: string, init: RequestInit = {}): RequestInit => ({
   ...init,
@@ -122,7 +122,7 @@ const teacherInit = (token: string, init: RequestInit = {}): RequestInit => ({
 });
 
 export const startLive = (questionId: string) =>
-  request<{ code: string; teacher_token: string; max_students: number }>('/api/live', postJson({ question_id: questionId }));
+  request<{ code: string; teacher_token: string; max_students: number; join_url: string }>('/api/live', postJson({ question_id: questionId }));
 export const getLiveTeacher = (code: string, token: string) =>
   request<LiveTeacherView>(`${codePath(code)}/teacher`, teacherInit(token));
 export const sendLiveFollowUps = (code: string, token: string) =>

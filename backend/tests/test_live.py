@@ -213,3 +213,39 @@ def test_the_background_worker_analyzes_without_being_asked():
             break
         time.sleep(0.05)
     assert client.get(f"/api/live/{code}/teacher", headers=teacher).json()["students"][0]["status"] == "done"
+
+
+
+def test_join_link_uses_the_request_address_by_default(monkeypatch):
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    client, *_ = make()
+    body = client.post("/api/live", json={"question_id": "vacuum-drop"}).json()
+    assert body["join_url"] == f"http://testserver/#/join?code={body['code']}"
+
+
+def test_public_base_url_wins_for_the_join_link_and_qr(monkeypatch):
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://radar.example.com/")
+    client, *_ = make()
+    code, teacher = start(client)
+    view = client.get(f"/api/live/{code}/teacher", headers=teacher).json()
+    assert view["join_url"] == f"https://radar.example.com/#/join?code={code}"
+
+
+def test_behind_a_proxy_the_link_is_https(monkeypatch):
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    client, *_ = make()
+    body = client.post(
+        "/api/live",
+        json={"question_id": "vacuum-drop"},
+        headers={"X-Forwarded-Proto": "https", "Host": "radar.onrender.com"},
+    ).json()
+    assert body["join_url"] == f"https://radar.onrender.com/#/join?code={body['code']}"
+
+
+def test_without_trust_proxy_forwarded_headers_are_ignored(monkeypatch):
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    monkeypatch.delenv("TRUST_PROXY", raising=False)
+    client, *_ = make()
+    body = client.post("/api/live", json={"question_id": "vacuum-drop"}, headers={"X-Forwarded-Proto": "https"}).json()
+    assert body["join_url"].startswith("http://testserver/")

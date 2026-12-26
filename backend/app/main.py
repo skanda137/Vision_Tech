@@ -2,6 +2,7 @@
 
 import io
 import logging
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -10,12 +11,13 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .content import MISCONCEPTIONS, QUESTIONS, QUESTIONS_BY_ID
 from .diagnose import MAX_ANSWER_CHARS, Completer, Diagnosis, DiagnoseRequest, InvalidModelOutput, diagnose
 from .follow_up import FollowUpRequest, FollowUpResult, check_follow_up
 from .live import MAX_STUDENTS, LiveClass, LiveError, Session, Student
-from .model import ChatCompleter, ModelUnavailable
+from .model import ChatCompleter, ModelUnavailable, configure_gate
 
 NO_REASONING_FEEDBACK = "You haven't said why yet. What makes you think so?"
 NO_REASONING_FOLLOW_UP = "What do you think happens, and why?"
@@ -50,6 +52,13 @@ def _row(s: Student) -> dict:
     }
 
 
+def join_url(request: Request, code: str) -> str:
+    """The link phones open, and the QR code's content. PUBLIC_BASE_URL (the site's https
+    address) wins when set; otherwise the address this request came in on."""
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip() or str(request.base_url)
+    return f"{base.rstrip('/')}/#/join?code={code}"
+
+
 def _public(session: Session) -> dict:
     q = QUESTIONS_BY_ID[session.question_id]
     return {"code": session.code, "phase": session.phase, "question": {"id": q.id, "topic": q.topic, "prompt": q.prompt}}
@@ -57,6 +66,9 @@ def _public(session: Session) -> dict:
 
 def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> FastAPI:
     app = FastAPI(title="Misconception Radar")
+    if os.environ.get("TRUST_PROXY") == "1":
+        # Behind a host's proxy (Render): take https and the client address from X-Forwarded-*.
+        app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
     live = live or LiveClass(lambda: get_completer())
 
     @app.get("/api/health")
@@ -126,9 +138,14 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
             raise HTTPException(exc.status, str(exc)) from exc
 
     @app.post("/api/live")
-    def live_start(body: StartLive) -> dict:
+    def live_start(body: StartLive, request: Request) -> dict:
         session = live_call(live.start, body.question_id)
-        return {"code": session.code, "teacher_token": session.teacher_token, "max_students": MAX_STUDENTS}
+        return {
+            "code": session.code,
+            "teacher_token": session.teacher_token,
+            "max_students": MAX_STUDENTS,
+            "join_url": join_url(request, session.code),
+        }
 
     @app.get("/api/live/{code}")
     def live_public(code: str) -> dict:
@@ -137,9 +154,8 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
     @app.get("/api/live/{code}/qr.svg")
     def live_qr(code: str, request: Request) -> Response:
         session = live_call(live.public, code)
-        # The link uses the host the teacher's browser used, so open the Teacher page
-        # by the laptop's network address for phones to reach it.
-        url = f"{str(request.base_url).rstrip('/')}/#/join?code={session.code}"
+        # On a laptop, open the Teacher page by its network address so phones can reach the link.
+        url = join_url(request, session.code)
         out = io.BytesIO()
         # A full SVG document: an <img> will not draw an SVG without its xmlns.
         segno.make(url, error="m").save(out, kind="svg", scale=8, border=2, dark="#000", light="#fff", xmldecl=False)
@@ -166,10 +182,11 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
         return {"ok": True}
 
     @app.get("/api/live/{code}/teacher")
-    def live_teacher(code: str, x_teacher_token: str | None = Header(default=None)) -> dict:
+    def live_teacher(code: str, request: Request, x_teacher_token: str | None = Header(default=None)) -> dict:
         session = live_call(live.teacher_view, code, x_teacher_token)
         return {
             **_public(session),
+            "join_url": join_url(request, session.code),
             "max_students": MAX_STUDENTS,
             "queued": live.queued(session),
             "students": [_row(s) for s in session.students.values()],
@@ -187,4 +204,5 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+configure_gate()  # fails at startup if MIN_CALL_INTERVAL_SECONDS is missing or invalid
 app = create_app()
