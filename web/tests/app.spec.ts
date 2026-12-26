@@ -392,3 +392,121 @@ test('phone: a wrong code shows the server message and stays on the code form', 
   await expect(page.getByRole('alert')).toHaveText('Unknown code.');
   await expect(page.getByLabel('Class code')).toBeVisible();
 });
+
+// --- Live class: the teacher view --------------------------------------------------------
+
+const liveRow = (label: string, answer: string, over: Record<string, unknown> = {}) => ({
+  label, answer, status: 'done', diagnosis: null, error: null, follow_up_question: null, follow_up_answer: null,
+  check_status: null, check: null, check_error: null, ...over,
+});
+const heavier = { question_id: 'probe-engine-off', answer_correct: false, reasoning: 'misconception', misconception_id: 'motion-needs-force', evidence: 'nothing is pushing', evidence_verified: true, feedback: 'f', follow_up: null };
+
+async function mockTeacherLive(page: Page, views: () => unknown) {
+  const calls = { started: [] as string[], followUps: 0, tokens: new Set<string>() };
+  await page.route('**/api/content', (r) => r.fulfill({ json: CONTENT }));
+  await page.route('**/api/answer-keys', (r) => r.fulfill({ json: KEYS }));
+  await page.route('**/api/live', (r) => {
+    calls.started.push(r.request().postDataJSON().question_id);
+    return r.fulfill({ json: { code: 'ABC234', teacher_token: 'secret-token', max_students: 10 } });
+  });
+  await page.route('**/api/live/ABC234/**', (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/qr.svg')) return r.fulfill({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', contentType: 'image/svg+xml' });
+    calls.tokens.add(r.request().headers()['x-teacher-token'] ?? '');
+    if (path.endsWith('/follow-up')) {
+      calls.followUps++;
+      return r.fulfill({ json: { sent: 1 } });
+    }
+    const v = views();
+    if (v === 404) return r.fulfill({ status: 404, json: { detail: 'This session has ended. Ask your teacher for a new code.' } });
+    return r.fulfill({ json: v });
+  });
+  return calls;
+}
+
+const base = { code: 'ABC234', question: CONTENT.questions[0], max_students: 10 };
+
+test('live class: start shows the code, QR and link; rows and bars fill as answers are analyzed', async ({ page }) => {
+  let step = 0;
+  const views = [
+    { ...base, phase: 'answering', queued: 0, students: [] },
+    { ...base, phase: 'answering', queued: 2, students: [liveRow('R01', 'It stops, nothing is pushing it.', { status: 'queued' }), liveRow('R02', 'Same speed.', { status: 'queued' })] },
+    { ...base, phase: 'answering', queued: 1, students: [liveRow('R01', 'It stops, nothing is pushing it.', { diagnosis: heavier }), liveRow('R02', 'Same speed.', { status: 'queued' })] },
+  ];
+  const calls = await mockTeacherLive(page, () => views[Math.min(step, views.length - 1)]);
+  await page.goto('/#/teacher?source=room');
+  await page.getByLabel('Question').selectOption('probe-engine-off');
+  await page.getByRole('button', { name: 'Start live class' }).click();
+
+  await expect(page.getByText('ABC234', { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: /QR code for the join link, class code ABC234/ })).toBeVisible();
+  await expect(page.getByText(/#\/join\?code=ABC234$/)).toBeVisible();
+  await expect(page.getByText('Phones cannot reach this address.', { exact: false })).toBeVisible(); // the tests run on 127.0.0.1
+  await expect(page.getByText('0 of 10 answered')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send follow-up' })).toBeDisabled();
+  await expect(page.getByText('This closes new answers.')).toBeVisible();
+  expect(calls.started).toEqual(['probe-engine-off']);
+
+  step = 1;
+  await expect(page.getByText('2 of 10 answered, 2 waiting to be analyzed')).toBeVisible({ timeout: 5000 });
+  step = 2;
+  await expect(page.getByText('2 of 10 answered, 1 waiting to be analyzed')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('list', { name: 'Misconceptions, most common first' })).toContainText('Motion needs a force');
+  await expect(page.getByRole('button', { name: 'Send follow-up' })).toBeEnabled();
+  expect([...calls.tokens]).toEqual(['secret-token']);
+});
+
+test('live class: send follow-up, then bars move from Waiting to Fixed and Still there', async ({ page }) => {
+  let step = 0;
+  const flagged = (over: Record<string, unknown>) => liveRow('R01', 'It stops, nothing is pushing it.', { diagnosis: heavier, follow_up_question: 'Is a forward force acting on the stone?', ...over });
+  const flagged2 = (over: Record<string, unknown>) => liveRow('R02', 'It slows, the push is used up.', { diagnosis: heavier, follow_up_question: 'Is a forward force acting on the stone?', ...over });
+  const views = [
+    { ...base, phase: 'answering', queued: 0, students: [liveRow('R01', 'It stops, nothing is pushing it.', { diagnosis: heavier }), liveRow('R02', 'It slows, the push is used up.', { diagnosis: heavier })] },
+    { ...base, phase: 'follow_up', queued: 0, students: [flagged({}), flagged2({})] },
+    { ...base, phase: 'follow_up', queued: 0, students: [
+      flagged({ follow_up_answer: 'No force, so speed stays.', check_status: 'done', check: { verdict: 'fixed', evidence: null, evidence_verified: false, feedback: 'ok', question_id: 'probe-engine-off', misconception_id: 'motion-needs-force' } }),
+      flagged2({ follow_up_answer: 'The push keeps it going.', check_status: 'done', check: { verdict: 'still_there', evidence: 'push keeps it going', evidence_verified: true, feedback: 'no', question_id: 'probe-engine-off', misconception_id: 'motion-needs-force' } }),
+    ] },
+  ];
+  const calls = await mockTeacherLive(page, () => views[step]);
+  await page.goto('/#/teacher?source=room');
+  await page.getByRole('button', { name: 'Start live class' }).click();
+  await expect(page.getByRole('button', { name: 'Send follow-up' })).toBeEnabled({ timeout: 5000 });
+
+  step = 1;
+  await page.getByRole('button', { name: 'Send follow-up' }).click();
+  expect(calls.followUps).toBe(1);
+  await expect(page.getByText('New answers are closed.', { exact: false })).toBeVisible({ timeout: 5000 });
+  const results = page.getByRole('region', { name: 'Follow-up results' });
+  await expect(results.getByText('Fixed on this check: 0 of 2')).toBeVisible();
+  await expect(results.getByRole('listitem').filter({ hasText: 'Waiting' })).toContainText('2');
+
+  step = 2;
+  await expect(results.getByText('Fixed on this check: 1 of 2')).toBeVisible({ timeout: 5000 });
+  await expect(results.getByRole('listitem').filter({ hasText: 'Fixed' })).toContainText('1');
+  await expect(results.getByRole('listitem').filter({ hasText: 'Still there' })).toContainText('1');
+  await expect(results.getByRole('listitem').filter({ hasText: 'Waiting' })).toContainText('0');
+});
+
+test('live class: a reload keeps the session, and an ended session offers a new class', async ({ page }) => {
+  let ended = false;
+  await mockTeacherLive(page, () => (ended ? 404 : { ...base, phase: 'answering', queued: 0, students: [] }));
+  await page.goto('/#/teacher?source=room');
+  await page.getByRole('button', { name: 'Start live class' }).click();
+  await expect(page.getByText('ABC234', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('ABC234', { exact: true })).toBeVisible();
+
+  ended = true;
+  await expect(page.getByRole('heading', { name: 'Session ended' })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('button', { name: 'Start a new class' })).toBeVisible();
+});
+
+test('live class: a failed row shows its error', async ({ page }) => {
+  await mockTeacherLive(page, () => ({ ...base, phase: 'answering', queued: 0, students: [
+    liveRow('R01', 'Same speed.', { status: 'failed', error: "The model provider's rate limit was hit (requests per minute)." }),
+  ] }));
+  await page.goto('/#/teacher?source=room');
+  await page.getByRole('button', { name: 'Start live class' }).click();
+  await expect(page.getByRole('row', { name: /R01/ })).toContainText('Failed: The model provider\'s rate limit was hit (requests per minute).');
+});

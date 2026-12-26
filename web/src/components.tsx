@@ -32,10 +32,16 @@ export function VerdictChip({ diagnosis }: { diagnosis: Diagnosis }) {
 export type BarDatum = { id: string; label: string; count: number };
 
 /** Ranked horizontal bars: one series, counts out of `total`. */
-export function Bars({ data, total }: { data: BarDatum[]; total: number }) {
-  const max = Math.max(1, ...data.map((d) => d.count));
+export function Bars({ data, total, label = 'Misconceptions, most common first', scaleTo }: {
+  data: BarDatum[];
+  total: number;
+  label?: string;
+  /** Fixed scale, so bars can be compared as counts move between them. */
+  scaleTo?: number;
+}) {
+  const max = Math.max(1, scaleTo ?? Math.max(...data.map((d) => d.count)));
   return (
-    <ol className="bars" aria-label="Misconceptions, most common first">
+    <ol className="bars" aria-label={label}>
       {data.map((d) => (
         <li key={d.id} className="bars__row">
           <span className="bars__label">{d.label}</span>

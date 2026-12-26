@@ -198,6 +198,7 @@ def test_qr_code_is_an_svg_of_the_join_link():
     r = client.get(f"/api/live/{code}/qr.svg")
     assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
     assert r.text.lstrip().startswith("<svg")
+    assert 'xmlns="http://www.w3.org/2000/svg"' in r.text  # without it an <img> shows nothing
 
 
 def test_the_background_worker_analyzes_without_being_asked():

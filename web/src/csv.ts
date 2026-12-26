@@ -1,14 +1,14 @@
 import type { Diagnosis, Misconception } from './api';
 import { VERDICT_LABEL, verdictOf } from './api';
 
-export type ClassRow = { label: string; answer: string; diagnosis?: Diagnosis };
+export type ClassRow = { label: string; answer: string; diagnosis?: Diagnosis; error?: string };
 
 const cell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 export function toCsv(rows: ClassRow[], source: string, questionId: string, misconceptions: Misconception[]): string {
   const head = ['source', 'question_id', 'row', 'answer', 'verdict', 'answer_correct', 'reasoning', 'misconception_id', 'misconception', 'evidence'];
-  const lines = rows.map(({ label, answer, diagnosis: d }) => {
-    if (!d) return [source, questionId, label, answer, 'Not analyzed', '', '', '', '', ''];
+  const lines = rows.map(({ label, answer, diagnosis: d, error }) => {
+    if (!d) return [source, questionId, label, answer, error ? `Failed: ${error}` : 'Not analyzed', '', '', '', '', ''];
     return [
       source,
       questionId,

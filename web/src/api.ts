@@ -100,6 +100,35 @@ export const getLiveStudent = (code: string, id: string) =>
 export const sendLiveFollowUp = (code: string, id: string, answer: string) =>
   request<{ ok: true }>(`${codePath(code)}/students/${encodeURIComponent(id)}/follow-up`, postJson({ answer }));
 
+// --- Live class: the teacher's side -------------------------------------------------------
+
+export type LiveRow = {
+  label: string;
+  answer: string;
+  status: 'queued' | 'done' | 'failed';
+  diagnosis: Diagnosis | null;
+  error: string | null;
+  follow_up_question: string | null;
+  follow_up_answer: string | null;
+  check_status: 'queued' | 'done' | 'failed' | null;
+  check: FollowUpCheck | null;
+  check_error: string | null;
+};
+export type LiveTeacherView = LivePublic & { max_students: number; queued: number; students: LiveRow[] };
+
+const teacherInit = (token: string, init: RequestInit = {}): RequestInit => ({
+  ...init,
+  headers: { ...(init.headers as Record<string, string>), 'X-Teacher-Token': token },
+});
+
+export const startLive = (questionId: string) =>
+  request<{ code: string; teacher_token: string; max_students: number }>('/api/live', postJson({ question_id: questionId }));
+export const getLiveTeacher = (code: string, token: string) =>
+  request<LiveTeacherView>(`${codePath(code)}/teacher`, teacherInit(token));
+export const sendLiveFollowUps = (code: string, token: string) =>
+  request<{ sent: number }>(`${codePath(code)}/follow-up`, teacherInit(token, { method: 'POST' }));
+export const liveQrPath = (code: string) => `${codePath(code)}/qr.svg`;
+
 export type FollowUpVerdict = 'fixed' | 'still_there' | 'needs_reasoning';
 
 export type FollowUpCheck = {
@@ -156,9 +185,10 @@ export function misconceptionName(list: Misconception[], id: string | null): str
   return list.find((m) => m.id === id)?.name ?? id;
 }
 
-export type Source = 'sample' | 'live';
+export type Source = 'sample' | 'live' | 'room';
 
 export const SOURCE_LABEL: Record<Source, string> = {
   sample: 'Simulated sample',
   live: 'Your class, analyzed live',
+  room: 'Live class, answered on phones',
 };

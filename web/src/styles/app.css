@@ -85,6 +85,7 @@ textarea:disabled, select:disabled { opacity: 0.55; cursor: not-allowed; }
 .seg label { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-md); border: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-2); color: var(--color-muted); font-weight: 500; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out); }
 .seg span:first-of-type label { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
 .seg span:last-of-type label { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; border-left: 0; }
+.seg span:not(:first-of-type) label { border-left: 0; }
 .seg input:checked + label { background: var(--color-cool-soft); border-color: var(--color-cool); color: var(--color-ink); }
 .seg input:focus-visible + label { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @media (hover: hover) {
@@ -164,6 +165,15 @@ mark { padding: 0 var(--space-3xs); border-radius: 2px; background: var(--color-
 .stats__note { margin-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-accent); }
 
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-md); }
+.live { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-lg); border-left: 2px solid var(--color-accent); }
+@media (max-width: 52rem) { .live { grid-template-columns: minmax(0, 1fr); } }
+.live__join { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-lg); min-width: 0; }
+.live__qr { display: block; width: 176px; height: 176px; border-radius: var(--radius-card); background: var(--color-ink); }
+.live__code { font-size: var(--text-3xl); letter-spacing: 0.2em; color: var(--color-ink); line-height: 1.1; }
+.live__link { overflow-wrap: anywhere; max-width: 40ch; }
+.live__status { display: grid; align-content: start; gap: var(--space-sm); min-width: 0; }
+.live__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+.followup__group + .followup__group { margin-top: var(--space-lg); }
 .join { display: grid; gap: var(--space-md); max-width: 40rem; }
 .join__code { width: 100%; min-height: var(--control-h); font-size: var(--text-xl); letter-spacing: 0.2em; text-transform: uppercase; }
 .join__go { width: 100%; margin-top: var(--space-md); }

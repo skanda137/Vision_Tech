@@ -15,7 +15,7 @@ function parseHash(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
   if (path === 'join') return { page: 'join', code: params.get('code')?.trim().toUpperCase() || null };
-  if (path === 'teacher') return { page: 'teacher', source: params.get('source') === 'sample' ? 'sample' : 'live' };
+  if (path === 'teacher') return { page: 'teacher', source: params.get('source') === 'sample' ? 'sample' : params.get('source') === 'room' ? 'room' : 'live' };
   return { page: 'student', q: params.get('q') };
 }
 

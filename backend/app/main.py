@@ -1,5 +1,6 @@
 """HTTP API for Misconception Radar."""
 
+import io
 import logging
 from pathlib import Path
 
@@ -139,8 +140,10 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
         # The link uses the host the teacher's browser used, so open the Teacher page
         # by the laptop's network address for phones to reach it.
         url = f"{str(request.base_url).rstrip('/')}/#/join?code={session.code}"
-        svg = segno.make(url, error="m").svg_inline(scale=8, border=2, dark="#000", light="#fff")
-        return Response(svg, media_type="image/svg+xml")
+        out = io.BytesIO()
+        # A full SVG document: an <img> will not draw an SVG without its xmlns.
+        segno.make(url, error="m").save(out, kind="svg", scale=8, border=2, dark="#000", light="#fff", xmldecl=False)
+        return Response(out.getvalue(), media_type="image/svg+xml")
 
     @app.post("/api/live/{code}/answers")
     def live_answer(code: str, body: LiveAnswer) -> dict:
