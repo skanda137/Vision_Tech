@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import type { Content, Source } from './api';
 import { ApiError, getContent } from './api';
 import { Skeleton } from './components';
+import { Demo } from './Demo';
 import { Join } from './Join';
 import { Student } from './Student';
 import { Teacher } from './Teacher';
 
 type Route =
+  | { page: 'demo' }
   | { page: 'student'; q: string | null }
   | { page: 'teacher'; source: Source }
   | { page: 'join'; code: string | null };
@@ -14,6 +16,7 @@ type Route =
 function parseHash(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const params = new URLSearchParams(query);
+  if (path === 'demo') return { page: 'demo' };
   if (path === 'join') return { page: 'join', code: params.get('code')?.trim().toUpperCase() || null };
   if (path === 'teacher') return { page: 'teacher', source: params.get('source') === 'sample' ? 'sample' : params.get('source') === 'room' ? 'room' : 'live' };
   return { page: 'student', q: params.get('q') };
@@ -24,7 +27,7 @@ const hrefOf = (r: Route) =>
     ? `#/teacher?source=${r.source}`
     : r.page === 'join'
       ? `#/join${r.code ? `?code=${r.code}` : ''}`
-      : `#/student${r.q ? `?q=${r.q}` : ''}`;
+      : r.page === 'demo' ? '#/demo' : `#/student${r.q ? `?q=${r.q}` : ''}`;
 
 function useRoute(): [Route, (r: Route) => void] {
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
@@ -41,8 +44,10 @@ export default function App() {
   const [content, setContent] = useState<Content | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const needsContent = route.page === 'student' || route.page === 'teacher';
 
   useEffect(() => {
+    if (!needsContent || content) return;
     let live = true;
     getContent()
       .then((c) => live && setContent(c))
@@ -50,17 +55,21 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [attempt]);
+  }, [attempt, content, needsContent]);
 
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById('main')?.focus();
+      }}>Skip to content</a>
       <header className="topbar">
         <div className="container topbar__inner">
           <a className="wordmark" href="#/student" aria-label="Misconception Radar, home">Misconception Radar</a>
           {route.page !== 'join' && <nav aria-label="Pages" className="tabs">
             <a href="#/student" aria-current={route.page === 'student' ? 'page' : undefined}>Student</a>
             <a href="#/teacher?source=live" aria-current={route.page === 'teacher' ? 'page' : undefined}>Teacher</a>
+            <a href="#/demo" aria-current={route.page === 'demo' ? 'page' : undefined}>Demo</a>
           </nav>}
           <button type="button" className="linkbtn" aria-label="How it works" onClick={() => (document.getElementById('about') as HTMLDialogElement).showModal()}>
             <span className="linkbtn__long">How it works</span>
@@ -69,8 +78,8 @@ export default function App() {
         </div>
       </header>
 
-      <main id="main" className="container page">
-        <header className="page__head">
+      <main id="main" className="container page" tabIndex={-1}>
+        {route.page !== 'demo' && <header className="page__head">
           <h1>{route.page === 'join' ? 'Join your class' : route.page === 'student' ? 'The right answer is half of it' : 'See what your class believes'}</h1>
           <p className="lead">
             {route.page === 'join'
@@ -81,9 +90,11 @@ export default function App() {
                   ? 'Students scan the code and answer on their phones. Watch the misconceptions appear, then send a follow-up.'
                   : 'Paste one question’s answers. See which misconceptions are common and what to teach next.'}
           </p>
-        </header>
+        </header>}
 
-        {route.page === 'join' ? (
+        {route.page === 'demo' ? (
+          <Demo />
+        ) : route.page === 'join' ? (
           // key: a new code in the link starts a fresh join
           <Join key={route.code ?? ''} code={route.code} onCode={(code) => window.history.replaceState(null, '', hrefOf({ page: 'join', code }))} />
         ) : error ? (

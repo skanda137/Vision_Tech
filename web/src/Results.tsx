@@ -82,7 +82,7 @@ export function ClassResults({ content, source, questionId, rows, incomplete, fa
           <h3>Incomplete: row {failure.row} failed</h3>
           <p>{failure.message}</p>
           <p className="hint">
-            {done.length} of {rows.length} rows were analyzed before it stopped. Everything below covers those rows only. Press Analyze class to run again.
+            {done.length} of {rows.length} answers were analyzed. Retry remaining answers to pick up at {failure.row}.
           </p>
         </div>
       )}

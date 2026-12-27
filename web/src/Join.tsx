@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LivePublic } from './api';
-import { ApiError, getLive, getLiveStudent, sendLiveAnswer, sendLiveFollowUp } from './api';
+import { ApiError, getLive, getLiveStudent, poll, sendLiveAnswer, sendLiveFollowUp } from './api';
+import { Skeleton } from './components';
 import { PASTE_OFF, useNoPaste } from './noPaste';
 
 const MAX_CHARS = 600;
@@ -24,6 +25,19 @@ const saveId = (code: string, id: string | null) => {
   }
 };
 
+function loadSubmissionKey(code: string) {
+  const generated = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    const key = `${storeKey(code)}-submission`;
+    const existing = localStorage.getItem(key);
+    if (existing && /^[0-9a-f]{32}$/.test(existing)) return existing;
+    localStorage.setItem(key, generated);
+  } catch {
+    // Retrying in the same tab still works when storage is unavailable.
+  }
+  return generated;
+}
+
 type Stage =
   | { kind: 'code' }
   | { kind: 'loading' }
@@ -45,6 +59,7 @@ export function Join({ code: initialCode, onCode }: { code: string | null; onCod
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const paste = useNoPaste();
+  const submission = useRef<{ code: string; key: string } | null>(null);
 
   // Open the session named in the link.
   useEffect(() => {
@@ -86,11 +101,10 @@ export function Join({ code: initialCode, onCode }: { code: string | null; onCod
           } else setOffline(true);
         },
       );
-    tick();
-    const timer = window.setInterval(tick, POLL_MS);
+    const stop = poll(tick, POLL_MS);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, [waitingId, waitingCode]);
 
@@ -117,7 +131,9 @@ export function Join({ code: initialCode, onCode }: { code: string | null; onCod
     setSending(true);
     try {
       if (stage.kind === 'answer') {
-        const { student_id } = await sendLiveAnswer(stage.session.code, answer);
+        const code = stage.session.code;
+        if (submission.current?.code !== code) submission.current = { code, key: loadSubmissionKey(code) };
+        const { student_id } = await sendLiveAnswer(code, answer, submission.current.key);
         saveId(stage.session.code, student_id);
         setStage({ kind: 'waiting', session: stage.session, id: student_id });
       } else {
@@ -142,7 +158,7 @@ export function Join({ code: initialCode, onCode }: { code: string | null; onCod
   };
 
   if (stage.kind === 'loading') {
-    return <section className="panel join" aria-live="polite"><p className="hint">Opening your class…</p></section>;
+    return <section className="panel join" aria-live="polite" aria-busy="true"><p className="hint">Opening your class…</p><Skeleton /></section>;
   }
 
   if (stage.kind === 'code') {

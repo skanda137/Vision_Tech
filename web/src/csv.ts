@@ -3,7 +3,11 @@ import { VERDICT_LABEL, verdictOf } from './api';
 
 export type ClassRow = { label: string; answer: string; diagnosis?: Diagnosis; error?: string };
 
-const cell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+function cell(value: string) {
+  // Quoting a CSV field alone does not stop spreadsheet apps from evaluating it.
+  const safe = /^(?:\s*[=+@-]|[\t\r\n])/u.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
 
 export function toCsv(rows: ClassRow[], source: string, questionId: string, misconceptions: Misconception[]): string {
   const head = ['source', 'question_id', 'row', 'answer', 'verdict', 'answer_correct', 'reasoning', 'misconception_id', 'misconception', 'evidence'];

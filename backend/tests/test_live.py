@@ -89,6 +89,51 @@ def test_answers_are_accepted_at_once_and_analyzed_in_order_by_the_queue():
     assert "heavier" in calls[0][1] and "accelerates" in calls[1][1]
 
 
+def test_follow_up_waits_for_every_queued_answer_and_replays_safely():
+    client, live, _, _ = make()
+    code, teacher = start(client)
+    answer(client, code, "The bowling ball because it is heavier.")
+    live.run_one(live.jobs.get_nowait())
+    answer(client, code, "The heavier ball hits first.")
+    follow_up = f"/api/live/{code}/follow-up"
+
+    assert client.post(follow_up, headers=teacher).status_code == 409
+    assert client.get(f"/api/live/{code}").json()["phase"] == "answering"
+    live.drain()
+    assert client.post(follow_up, headers=teacher).json() == {"sent": 2}
+    assert client.post(follow_up, headers=teacher).json() == {"sent": 2}
+
+
+def test_lost_answer_receipt_returns_original_row_even_after_follow_up_opens():
+    client, live, calls, _ = make()
+    code, teacher = start(client)
+    path = f"/api/live/{code}/answers"
+    submission = {"answer": "The heavier ball hits first.", "submission_key": "0123456789abcdef0123456789abcdef"}
+    first = client.post(path, json=submission)
+    live.drain()
+    assert client.post(f"/api/live/{code}/follow-up", headers=teacher).status_code == 200
+    repeated = client.post(path, json=submission)
+    assert repeated.json() == first.json()
+
+    follow = f"/api/live/{code}/students/{first.json()['student_id']}/follow-up"
+    corrected = {"answer": "They hit together because both accelerate equally."}
+    assert client.post(follow, json=corrected).status_code == 200
+    assert client.post(follow, json=corrected).status_code == 200
+    live.drain()
+    assert len(calls) == 2
+
+
+def test_ending_a_class_requires_its_teacher_and_skips_unstarted_work():
+    client, live, calls, _ = make()
+    code, teacher = start(client)
+    answer(client, code, "The heavier ball lands first.")
+    assert client.delete(f"/api/live/{code}").status_code == 403
+    assert client.delete(f"/api/live/{code}", headers=teacher).status_code == 204
+    assert client.get(f"/api/live/{code}").status_code == 404
+    live.drain()
+    assert calls == []
+
+
 def test_phones_never_see_the_diagnosis():
     client, live, _, _ = make()
     code, _ = start(client)

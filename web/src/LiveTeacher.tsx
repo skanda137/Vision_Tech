@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { AnswerKey, Content, LiveTeacherView } from './api';
-import { ApiError, getLiveTeacher, liveQrPath, misconceptionName, sendLiveFollowUps, startLive } from './api';
+import { ApiError, endLive, FOLLOW_UP_LABEL, getLiveTeacher, liveQrPath, misconceptionName, poll, sendLiveFollowUps, startLive } from './api';
 import type { BarDatum } from './components';
-import { Bars } from './components';
+import { Bars, Marked, Skeleton } from './components';
 import type { ClassRow } from './csv';
 import { AnswerKeyPanel, ClassResults } from './Results';
 
@@ -67,11 +67,10 @@ export function LiveTeacher({ content, keys, keysError }: {
           } else setOffline(true);
         },
       );
-    tick();
-    const timer = window.setInterval(tick, POLL_MS);
+    const stop = poll(tick, POLL_MS);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, [code, token]);
 
@@ -106,13 +105,26 @@ export function LiveTeacher({ content, keys, keysError }: {
     }
   }
 
-  function newClass() {
-    save(null);
-    setSaved(null);
-    setView(null);
-    setEnded(null);
-    setSent(null);
+  async function closeClass() {
+    if (!code || !token || !window.confirm('End this class? The join link and results will expire.')) return;
+    setBusy(true);
     setError(null);
+    try {
+      try {
+        await endLive(code, token);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+      }
+      save(null);
+      setSaved(null);
+      setView(null);
+      setEnded(null);
+      setSent(null);
+    } catch (e) {
+      setError(messageOf(e, 'The class could not be ended.'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!saved || ended) {
@@ -154,7 +166,8 @@ export function LiveTeacher({ content, keys, keysError }: {
   const students = view?.students ?? [];
   const answered = students.length;
   const flaggedRows = students.filter((s) => s.follow_up_question);
-  const canFollowUp = view?.phase === 'answering' && students.some((s) => s.diagnosis?.reasoning === 'misconception');
+  const canFollowUp = view?.phase === 'answering' && view.queued === 0 && !offline && sent === null &&
+    students.some((s) => s.diagnosis?.reasoning === 'misconception');
   const rows: ClassRow[] = students.map((s) => ({
     label: s.label,
     answer: s.answer,
@@ -170,7 +183,7 @@ export function LiveTeacher({ content, keys, keysError }: {
           <div>
             <p className="field-label">Class code</p>
             <p className="live__code measured">{saved.code}</p>
-            <p className="hint live__link">{joinLink}</p>
+            <a className="hint live__link" href={joinLink} target="_blank" rel="noopener noreferrer">{joinLink}</a>
             {isLocalhost() && (
               <p className="hint is-bad">
                 Phones cannot reach this address. Open this page at the laptop's network address, for example http://192.168.x.x:8000, so the QR code works.
@@ -192,10 +205,12 @@ export function LiveTeacher({ content, keys, keysError }: {
                 <button type="button" className="btn btn--primary" disabled={!canFollowUp || busy} onClick={followUp}>
                   Send follow-up
                 </button>
-                <p className="hint">This closes new answers.</p>
+                <p className="hint">{sent !== null ? 'Sending the follow-up…'
+                  : view && view.queued > 0 ? 'Wait for every answer to be analyzed before sending.'
+                  : 'This closes new answers.'}</p>
               </>
             )}
-            <button type="button" className="btn" onClick={newClass}>Start a new class</button>
+            <button type="button" className="btn" disabled={busy} onClick={closeClass}>End class</button>
           </div>
           {error && <p className="hint is-bad" role="alert">{error}</p>}
         </div>
@@ -205,13 +220,15 @@ export function LiveTeacher({ content, keys, keysError }: {
 
       {view?.phase === 'follow_up' && <FollowUpResults view={view} content={content} />}
 
-      {view && students.length > 0 ? (
+      {!view ? (
+        <section className="panel" aria-label="Loading class results" aria-busy="true"><Skeleton /></section>
+      ) : students.length > 0 ? (
         <ClassResults
           content={content}
           source="room"
           questionId={view.question.id}
           rows={rows}
-          incomplete={false}
+          incomplete={rows.some((r) => Boolean(r.error))}
           failure={null}
           running={view.queued > 0}
         />
@@ -244,7 +261,8 @@ function FollowUpResults({ view, content }: { view: LiveTeacherView; content: Co
           { id: 'fixed', label: 'Fixed', count: count((s) => s.check?.verdict === 'fixed') },
           { id: 'still', label: 'Still there', count: count((s) => s.check?.verdict === 'still_there') },
           { id: 'needs', label: 'Needs reasoning', count: count((s) => s.check?.verdict === 'needs_reasoning') },
-          { id: 'waiting', label: 'Waiting', count: count((s) => !s.check && s.check_status !== 'failed') },
+          { id: 'waiting', label: 'Waiting', count: count((s) => s.follow_up_answer === null) },
+          { id: 'checking', label: 'Checking', count: count((s) => s.check_status === 'queued') },
         ];
         const failed = count((s) => s.check_status === 'failed');
         const name = misconceptionName(content.misconceptions, id);
@@ -253,6 +271,23 @@ function FollowUpResults({ view, content }: { view: LiveTeacherView; content: Co
             <p className="action__name">{name}</p>
             <Bars data={data} total={rows.length} scaleTo={rows.length} label={`Follow-up results: ${name}`} />
             {failed > 0 && <p className="hint is-bad">{failed} could not be checked.</p>}
+            <details>
+              <summary>Read follow-up answers</summary>
+              <p className="hint">{rows[0].follow_up_question}</p>
+              <ul className="followup__answers">
+                {rows.map((row) => (
+                  <li key={row.label}>
+                    <strong>{row.label}</strong>
+                    {' · '}
+                    {row.check ? FOLLOW_UP_LABEL[row.check.verdict]
+                      : row.check_status === 'failed' ? 'Could not check'
+                      : row.check_status === 'queued' ? 'Checking' : 'Waiting'}
+                    {row.follow_up_answer && <p><Marked text={row.follow_up_answer} evidence={row.check?.evidence ?? null} /></p>}
+                    {(row.check?.feedback || row.check_error) && <p className="hint">{row.check?.feedback || row.check_error}</p>}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         );
       })}

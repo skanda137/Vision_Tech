@@ -115,7 +115,7 @@ export function Student({ content, questionId, onQuestion }: {
             onChange={(e) => {
               mainPaste.clear();
               setAnswer(e.target.value);
-              if (attempts.length || error) {
+              if (pending || attempts.length || error) {
                 run.current++;
                 setAttempts([]);
                 setError(null);

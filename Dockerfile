@@ -20,4 +20,4 @@ RUN useradd --create-home app
 USER app
 # Render sets PORT (default 10000) and terminates HTTPS in front of the app.
 ENV TRUST_PROXY=1
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --no-access-log --host 0.0.0.0 --port ${PORT:-10000}"]

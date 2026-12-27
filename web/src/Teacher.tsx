@@ -56,14 +56,22 @@ export function Teacher({ content, source, onSource }: {
   }
 
   async function analyze() {
-    discard();
+    const resume = failure !== null && ranFor !== null;
+    const first = resume ? results.length : 0;
+    if (resume) {
+      run.current++;
+      abort.current?.abort();
+      setFailure(null);
+    } else {
+      discard();
+    }
     const id = run.current;
     const controller = new AbortController();
     abort.current = controller;
-    const rows = lines;
+    const rows = resume ? ranFor : lines;
     setRanFor(rows);
     setRunning(true);
-    for (let i = 0; i < rows.length; i++) {
+    for (let i = first; i < rows.length; i++) {
       try {
         const d = await diagnose({ question_id: questionId, answer: rows[i] }, controller.signal);
         if (id !== run.current) return;
@@ -154,7 +162,7 @@ export function Teacher({ content, source, onSource }: {
               {lines.length} of {MAX_ROWS} answers{tooMany ? ', remove some to continue' : ''}
             </span>
             <button type="submit" className="btn btn--primary" disabled={!lines.length || tooMany || running} aria-busy={running ? 'true' : undefined}>
-              {running ? 'Analyzing…' : 'Analyze class'}
+              {running ? 'Analyzing…' : failure ? 'Retry remaining answers' : 'Analyze class'}
             </button>
           </div>
           {ranFor && (

@@ -79,6 +79,9 @@ test('row 3 fails: stop, keep finished rows, show the server message', async ({ 
   await expect(page.getByText('2 of 4 analyzed')).toBeVisible();
   expect(seen).toHaveLength(3); // no retry, no row 4
   await expect(page.getByRole('row', { name: /R04/ })).toContainText('Not analyzed');
+  await page.getByRole('button', { name: 'Retry remaining answers' }).click();
+  await expect(page.getByText('4 of 4 analyzed')).toBeVisible();
+  expect(seen).toEqual(['a, no force', 'b, no force', 'c, no force', 'c, no force', 'd, no force']);
 });
 
 test('a non-JSON 502 shows a plain message, not a parser error', async ({ page }) => {
@@ -432,6 +435,7 @@ test('live class: start shows the code, QR and link; rows and bars fill as answe
     { ...base, phase: 'answering', queued: 0, students: [] },
     { ...base, phase: 'answering', queued: 2, students: [liveRow('R01', 'It stops, nothing is pushing it.', { status: 'queued' }), liveRow('R02', 'Same speed.', { status: 'queued' })] },
     { ...base, phase: 'answering', queued: 1, students: [liveRow('R01', 'It stops, nothing is pushing it.', { diagnosis: heavier }), liveRow('R02', 'Same speed.', { status: 'queued' })] },
+    { ...base, phase: 'answering', queued: 0, students: [liveRow('R01', 'It stops, nothing is pushing it.', { diagnosis: heavier }), liveRow('R02', 'Same speed.', { status: 'failed', error: 'Try again.' })] },
   ];
   const calls = await mockTeacherLive(page, () => views[Math.min(step, views.length - 1)]);
   await page.goto('/#/teacher?source=room');
@@ -454,8 +458,25 @@ test('live class: start shows the code, QR and link; rows and bars fill as answe
   step = 2;
   await expect(page.getByText('2 of 10 answered, 1 waiting to be analyzed')).toBeVisible({ timeout: 5000 });
   await expect(page.getByRole('list', { name: 'Misconceptions, most common first' })).toContainText('Motion needs a force');
+  await expect(page.getByRole('button', { name: 'Send follow-up' })).toBeDisabled();
+  step = 3;
   await expect(page.getByRole('button', { name: 'Send follow-up' })).toBeEnabled();
   expect([...calls.tokens]).toEqual(['secret-token']);
+});
+
+test('the simulated walkthrough works without the API', async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/#/demo');
+  await expect(page.getByText('Simulated walkthrough')).toBeVisible();
+  await expect(page.locator('mark')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reveal the reasoning' }).click();
+  await expect(page.locator('mark')).toHaveText('no gravity in space');
+  await expect(page.getByText('Right answer, wrong reason')).toBeVisible();
+  await page.getByRole('button', { name: 'See the follow-up' }).click();
+  await expect(page.getByText('Fixed on this check')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Try your own answer' })).toHaveAttribute('href', '#/student?q=probe-engine-off');
+  await page.getByRole('button', { name: 'Restart demo' }).click();
+  await expect(page.locator('mark')).toHaveCount(0);
 });
 
 test('live class: send follow-up, then bars move from Waiting to Fixed and Still there', async ({ page }) => {
