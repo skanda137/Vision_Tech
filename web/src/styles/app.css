@@ -174,6 +174,11 @@ mark { padding: 0 var(--space-3xs); border-radius: 2px; background: var(--color-
 .live__status { display: grid; align-content: start; gap: var(--space-sm); min-width: 0; }
 .live__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
 .followup__group + .followup__group { margin-top: var(--space-lg); }
+.followup__group details { margin-top: var(--space-md); }
+.followup__group summary { cursor: pointer; color: var(--color-cool); }
+.followup__group details > p { margin-top: var(--space-xs); }
+.followup__answers { margin: var(--space-xs) 0 0; padding: 0; list-style: none; }
+.followup__answers li { padding-block: var(--space-xs); border-top: 1px solid var(--color-rule); overflow-wrap: anywhere; }
 .join { display: grid; gap: var(--space-md); max-width: 40rem; }
 .join__code { width: 100%; min-height: var(--control-h); font-size: var(--text-xl); letter-spacing: 0.2em; text-transform: uppercase; }
 .join__go { width: 100%; margin-top: var(--space-md); }
@@ -211,6 +216,38 @@ mark { padding: 0 var(--space-3xs); border-radius: 2px; background: var(--color-
 .about p { color: var(--color-ink-2); }
 .about p + p { margin-top: var(--space-sm); }
 .about form { margin-top: var(--space-lg); }
+
+/* Walkthrough */
+.demo { max-width: 57rem; margin-inline: auto; display: grid; gap: var(--space-lg); }
+.demo__header { display: grid; gap: var(--space-sm); }
+.demo__header h1 { font-size: clamp(2rem, 6vw, 4.6rem); max-width: 16ch; line-height: 0.99; }
+.demo__header .lead, .demo__question p { color: var(--color-ink-2); }
+.demo__source { color: var(--color-accent); font-size: var(--text-sm); }
+.demo__exercise { border: 1px solid var(--color-rule-2); border-radius: var(--radius-card); overflow: hidden; background: var(--color-paper-2); }
+.demo__question { padding: clamp(16px, 4vw, 32px); border-bottom: 1px solid var(--color-rule-2); }
+.demo__question h2 { max-width: 34ch; margin-bottom: var(--space-xs); }
+.demo__answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.demo__answer { min-width: 0; margin: 0; display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-sm); padding: clamp(16px, 4vw, 32px); }
+.demo__answer + .demo__answer { border-left: 1px solid var(--color-rule-2); }
+.demo__answer figcaption { color: var(--color-cool); font-size: var(--text-sm); }
+.demo blockquote { margin: 0; font-size: var(--text-lg); line-height: 1.4; text-wrap: pretty; }
+.demo__verdict { min-height: 1.8rem; }
+.demo__reveal:empty { display: none; }
+.demo__reveal { display: grid; gap: var(--space-md); }
+.demo__lesson { display: grid; justify-items: start; gap: var(--space-xs); padding-left: var(--space-md); border-left: 2px solid var(--color-accent); }
+.demo__lesson blockquote { color: var(--color-ink-2); margin-block: var(--space-xs); }
+.demo__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.demo__actions .btn { text-decoration: none; }
+.demo__class { color: var(--color-cool); padding: var(--space-xs); }
+
+@media (max-width: 39rem) {
+  .demo__answers { grid-template-columns: minmax(0, 1fr); }
+  .demo__answer + .demo__answer { border-left: 0; border-top: 1px solid var(--color-rule-2); }
+  .topbar__inner:has(.tabs) { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--space-sm); padding-top: var(--space-xs); }
+  .topbar__inner .tabs { grid-column: 1 / -1; grid-row: 2; }
+  .topbar__inner .tabs a { min-height: var(--control-h); }
+  .topbar__inner .linkbtn { grid-column: 2; grid-row: 1; }
+}
 
 @media (max-width: 60rem) {
   .student { grid-template-columns: minmax(0, 1fr); }

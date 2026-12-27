@@ -16,6 +16,8 @@ DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_MODEL = "meta/llama-3.3-70b-instruct"
 TIMEOUT_SECONDS = 45.0
 MAX_TOKENS = 1500
+OUTAGE_THRESHOLD = 2
+OUTAGE_COOLDOWN_SECONDS = 25
 
 
 class ModelUnavailable(Exception):
@@ -56,6 +58,17 @@ class RateGate:
         self.tokens_left: int | None = None
         self.tokens_reset_at: float | None = None
         self.recent = deque(maxlen=5)
+        self.upstream_failures = 0
+        self.cooldown_until = 0.0
+
+    def check_provider(self) -> None:
+        if self.clock() < self.cooldown_until:
+            raise ModelUnavailable("The model provider is temporarily unreachable. Try again shortly.")
+
+    def record_availability(self, failed: bool) -> None:
+        self.upstream_failures = self.upstream_failures + 1 if failed else 0
+        if self.upstream_failures >= OUTAGE_THRESHOLD:
+            self.cooldown_until = self.clock() + OUTAGE_COOLDOWN_SECONDS
 
     def estimate(self) -> int:
         return max(self.token_floor, max(self.recent, default=0))
@@ -133,8 +146,14 @@ class ChatCompleter:
 
     def __call__(self, system: str, user: str) -> str:
         with self.gate.lock:
+            self.gate.check_provider()
             self.gate.wait_turn()
-            response = self._send(system, user)
+            try:
+                response = self._send(system, user)
+            except ModelUnavailable:
+                self.gate.record_availability(failed=True)
+                raise
+            self.gate.record_availability(failed=response.status_code >= 500)
             body = _json_or_none(response)
             usage = (body.get("usage") or {}) if isinstance(body, dict) else {}
             self.gate.record(response.headers, usage.get("total_tokens"))

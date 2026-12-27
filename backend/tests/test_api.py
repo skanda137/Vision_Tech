@@ -153,3 +153,23 @@ def test_unclear_reasoning_gets_fixed_feedback_and_follow_up_not_the_models():
     assert body["feedback"] == "You haven't said why yet. What makes you think so?"
     assert body["follow_up"] == "What do you think happens, and why?"
     assert body["reasoning"] == "unclear"
+def test_fingerprinted_assets_negotiate_brotli_and_cache(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "index-AbCdEf01.js").write_text("console.log('demo');", encoding="utf-8")
+    (assets / "index-AbCdEf01.js.br").write_bytes(b"HEAD does not send the body")
+    monkeypatch.setattr(main, "WEB_DIST", tmp_path)
+    client = TestClient(main.create_app())
+    path = "/assets/index-AbCdEf01.js"
+    compressed = client.head(path, headers={"Accept-Encoding": "br"})
+    identity = client.head(path, headers={"Accept-Encoding": "br;q=0"})
+    assert compressed.status_code == identity.status_code == 200
+    assert compressed.headers["content-encoding"] == "br"
+    assert identity.headers.get("content-encoding") is None
+    assert compressed.headers["etag"] != identity.headers["etag"]
+    assert "immutable" in compressed.headers["cache-control"]
+    assert "accept-encoding" in identity.headers["vary"].lower()

@@ -9,7 +9,7 @@ import queue
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from .content import MISCONCEPTION_IDS, QUESTIONS_BY_ID
@@ -54,6 +54,7 @@ class Student:
     id: str
     label: str
     answer: str
+    submission_key: str | None = None
     status: Status = "queued"
     diagnosis: Diagnosis | None = None
     error: str | None = None
@@ -91,7 +92,7 @@ class LiveClass:
         self.clock = clock
         self.lock = threading.Lock()
         self.sessions: dict[str, Session] = {}
-        self.jobs: queue.Queue[tuple[str, str, str]] = queue.Queue()
+        self.jobs: queue.Queue[tuple[str, str, str]] = queue.Queue(maxsize=2 * MAX_SESSIONS * MAX_STUDENTS)
         if start_worker:
             threading.Thread(target=self._work, name="live-queue", daemon=True).start()
 
@@ -110,7 +111,7 @@ class LiveClass:
 
     def _teacher(self, code: str, token: str | None) -> Session:
         session = self._session(code)
-        if not token or not secrets.compare_digest(token, session.teacher_token):
+        if not token or not secrets.compare_digest(token.encode(), session.teacher_token.encode()):
             raise LiveError(403, "Only the teacher who started this session can do that.")
         return session
 
@@ -136,17 +137,28 @@ class LiveClass:
     def teacher_view(self, code: str, token: str | None) -> Session:
         with self.lock:
             self._purge()
-            return self._teacher(code, token)
+            session = self._teacher(code, token)
+            return replace(session, students={key: replace(s) for key, s in session.students.items()})
+
+    def end(self, code: str, token: str | None) -> None:
+        with self.lock:
+            self._purge()
+            session = self._teacher(code, token)
+            del self.sessions[session.code]
 
     # --- students -------------------------------------------------------------------------
 
-    def submit_answer(self, code: str, answer: str) -> Student:
+    def submit_answer(self, code: str, answer: str, submission_key: str | None = None) -> Student:
         answer = answer.strip()
         if not answer:
             raise LiveError(422, "The answer is empty.")
         with self.lock:
             self._purge()
             session = self._session(code)
+            if submission_key:
+                previous = next((s for s in session.students.values() if s.submission_key == submission_key), None)
+                if previous:
+                    return previous
             if session.phase != "answering":
                 raise LiveError(409, "Answers are closed for this question.")
             if len(session.students) >= MAX_STUDENTS:
@@ -155,9 +167,10 @@ class LiveClass:
                 id=secrets.token_urlsafe(16),
                 label=f"R{len(session.students) + 1:02d}",
                 answer=answer,
+                submission_key=submission_key,
             )
+            self._enqueue("answer", session.code, student.id)
             session.students[student.id] = student
-            self.jobs.put(("answer", session.code, student.id))
             return student
 
     def student(self, code: str, student_id: str) -> tuple[Session, Student]:
@@ -167,26 +180,35 @@ class LiveClass:
             student = session.students.get(student_id)
             if student is None:
                 raise LiveError(404, "This answer is not part of the session.")
-            return session, student
+            return replace(session), replace(student)
 
     def send_follow_up(self, code: str, token: str | None) -> int:
         """Gives each student whose answer named a misconception that misconception's question."""
         with self.lock:
+            self._purge()
             session = self._teacher(code, token)
-            session.phase = "follow_up"
-            sent = 0
+            if session.phase == "follow_up":
+                return sum(s.follow_up_question is not None for s in session.students.values())
+            if self.queued(session):
+                raise LiveError(409, "Wait for the remaining answers to be analyzed before sending follow-ups.")
+            targets = []
             for s in session.students.values():
                 d = s.diagnosis
                 if d and d.reasoning == "misconception" and d.misconception_id in MISCONCEPTION_IDS:
-                    s.follow_up_question = LIVE_FOLLOW_UPS[d.misconception_id]
-                    sent += 1
-            return sent
+                    targets.append((s, LIVE_FOLLOW_UPS[d.misconception_id]))
+            if not targets:
+                raise LiveError(409, "There are no diagnosed misconceptions to follow up on.")
+            for student, question in targets:
+                student.follow_up_question = question
+            session.phase = "follow_up"
+            return len(targets)
 
     def submit_follow_up(self, code: str, student_id: str, answer: str) -> Student:
         answer = answer.strip()
         if not answer:
             raise LiveError(422, "The answer is empty.")
         with self.lock:
+            self._purge()
             session = self._session(code)
             student = session.students.get(student_id)
             if student is None:
@@ -194,13 +216,21 @@ class LiveClass:
             if not student.follow_up_question:
                 raise LiveError(409, "There is no follow-up question for you.")
             if student.follow_up_answer is not None:
+                if student.follow_up_answer == answer:
+                    return student
                 raise LiveError(409, "You have already answered the follow-up.")
+            self._enqueue("check", session.code, student.id)
             student.follow_up_answer = answer
             student.check_status = "queued"
-            self.jobs.put(("check", session.code, student.id))
             return student
 
     # --- queue ----------------------------------------------------------------------------
+
+    def _enqueue(self, kind: str, code: str, student_id: str) -> None:
+        try:
+            self.jobs.put_nowait((kind, code, student_id))
+        except queue.Full as exc:
+            raise LiveError(503, "The analysis queue is busy. Try sending your answer again.") from exc
 
     def queued(self, session: Session) -> int:
         return sum(s.status == "queued" for s in session.students.values()) + sum(
@@ -219,6 +249,7 @@ class LiveClass:
     def run_one(self, job: tuple[str, str, str]) -> None:
         kind, code, student_id = job
         with self.lock:
+            self._purge()
             session = self.sessions.get(code)
             student = session and session.students.get(student_id)
             if not student:

@@ -141,6 +141,23 @@ def test_cut_off_reply_is_reported(monkeypatch):
     assert gate.recent[-1] == 1500
 
 
+def test_provider_circuit_opens_after_outages_and_recovers(monkeypatch):
+    responses = iter([httpx.Response(503), httpx.Response(502), httpx.Response(
+        200, json={"choices": [{"message": {"content": "ok"}}]},
+    )])
+    monkeypatch.setattr(model.httpx, "post", lambda *a, **k: next(responses))
+    gate, clock = gate_with_clock()
+    complete = ChatCompleter("https://example.com/v1", "m", "k", gate=gate)
+    for status in (503, 502):
+        with pytest.raises(ModelUnavailable, match=f"HTTP {status}"):
+            complete("s", "u")
+    with pytest.raises(ModelUnavailable, match="temporarily unreachable"):
+        complete("s", "u")
+    clock.now += model.OUTAGE_COOLDOWN_SECONDS
+    assert complete("s", "u") == "ok"
+    assert gate.upstream_failures == 0
+
+
 @pytest.mark.parametrize("value, error", [(None, "is not set"), ("", "is not set"), ("soon", "must be a number"), ("-1", "between 0 and 120")])
 def test_spacing_setting_is_required_and_checked(monkeypatch, value, error):
     if value is None:

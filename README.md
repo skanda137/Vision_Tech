@@ -3,6 +3,9 @@
 A right answer in physics can hide a wrong reason. Misconception Radar reads a
 student's short answer and checks the reasoning as well as the result.
 
+- **Demo:** open `/#/demo` to compare two correct answers with different
+  reasoning, reveal what the teacher can teach next and see a follow-up. The
+  walkthrough is scripted and runs without a model connection.
 - **Student page:** answer a conceptual mechanics question and say why. You get a
   verdict such as *Right answer, wrong reason*, the words in your answer that gave
   it away (shown only when they appear in your answer exactly), and a follow-up
@@ -13,11 +16,12 @@ student's short answer and checks the reasoning as well as the result.
   QR code or type a 6-character code and answer on their phones. Answers are
   analyzed one at a time as they arrive, and the teacher view updates every 2
   seconds: ranked misconception bars, what to teach next and a row-by-row table.
-  **Send follow-up** gives each student whose answer named a misconception one
+   After all accepted answers are analyzed, **Send follow-up** gives each student whose answer named a misconception one
   question about it; the bars then show how many are Fixed, Still there or
   Waiting.
 - **Teacher page, Check my class:** paste up to 10 answers, one per line, for
-  answers collected on paper. Same results view, plus a CSV export.
+  answers collected on paper. The results can be exported to CSV. If analysis
+  stops partway through, retry from the failed row and keep the completed rows.
 - **Simulated sample:** a finished view with answers the team wrote. It is
   labelled as simulated everywhere it appears.
 - **Answer key:** the Teacher page shows each question's reference answer and
@@ -125,11 +129,15 @@ memory.
 
 ## Live class limits
 
-- 10 students per session, one answer and one follow-up answer each.
-- At most 3 sessions at once; each ends 2 hours after it starts.
+- 10 students per session, one answer and one follow-up answer each. Retrying a
+  submission after a lost response keeps the same row.
+- At most 3 sessions at once. Each ends after 2 hours or when the teacher
+  confirms **End class**. Export results before ending the class.
 - Answers of up to 600 characters.
 - The follow-up goes only to students whose answer named a misconception.
-  Pressing **Send follow-up** closes new answers.
+  **Send follow-up** waits for all accepted answers to be analyzed and then
+  closes new answers. The teacher can expand each group to review the individual
+  follow-up answers, evidence when available, and feedback.
 - Everything is held in memory. A restart or redeploy ends every session; phones
   and the teacher view then say the session has ended and offer a new code.
 - No names, logins or database. Each phone keeps an id the server issued, and
@@ -162,6 +170,12 @@ cd web && npm run lint && npm run build && npm test   # Playwright, API mocked
 The tests never call the model. The live class was checked by hand on three
 phones over home Wi-Fi against the real model.
 
+The built web assets use fingerprinted URLs, long-lived caching, and Brotli
+when the browser supports it. The API marks student and session responses
+non-cacheable and logs rolling p95 application latency by route without
+including student text or IDs. A short circuit breaker pauses model calls
+after repeated provider connection failures or server errors.
+
 ## Evaluation
 
 [eval/cases.jsonl](eval/cases.jsonl) holds 25 cases the team wrote by hand.
@@ -170,11 +184,14 @@ phones over home Wi-Fi against the real model.
 These are development results on cases the team wrote, with no independent
 check. No accuracy figure is claimed.
 
-What the evaluation does not cover:
+Run `python eval/run_follow_up.py --base-url http://127.0.0.1:8000` against a
+running server to check six separate follow-up cases, including a guessed
+answer and a correct result with faulty reasoning. These are scripted
+development cases too.
 
-- the follow-up verdict (Fixed, Still there, Needs reasoning);
-- an answer that gives a reason but no answer;
-- the live class.
+The original diagnosis evaluation does not cover an answer that gives a
+reason but no decision. Neither evaluation measures student learning in a
+real class.
 
 The same case can get a different misconception between runs, even at
 temperature 0: case 8 did on 24 December 2026. One run does not settle a score.

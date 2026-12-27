@@ -1,16 +1,20 @@
 """HTTP API for Misconception Radar."""
 
 import io
+import json
 import logging
+import math
 import os
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 
 from dotenv import load_dotenv
 import segno
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
-from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .content import MISCONCEPTIONS, QUESTIONS, QUESTIONS_BY_ID
@@ -18,11 +22,15 @@ from .diagnose import MAX_ANSWER_CHARS, Completer, Diagnosis, DiagnoseRequest, I
 from .follow_up import FollowUpRequest, FollowUpResult, check_follow_up
 from .live import MAX_STUDENTS, LiveClass, LiveError, Session, Student
 from .model import ChatCompleter, ModelUnavailable, configure_gate
+from .web_assets import WebAssets
 
 NO_REASONING_FEEDBACK = "You haven't said why yet. What makes you think so?"
 NO_REASONING_FOLLOW_UP = "What do you think happens, and why?"
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+log = logging.getLogger("misconception_radar.http")
+MODEL_ENDPOINTS = {"/api/diagnose", "/api/follow-up-check"}
+MAX_MODEL_REQUESTS = 3
 
 
 def _env_completer() -> Completer:
@@ -35,6 +43,10 @@ class StartLive(BaseModel):
 
 class LiveAnswer(BaseModel):
     answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
+
+
+class InitialLiveAnswer(LiveAnswer):
+    submission_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 def _row(s: Student) -> dict:
@@ -70,6 +82,50 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
         # Behind a host's proxy (Render): take https and the client address from X-Forwarded-*.
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
     live = live or LiveClass(lambda: get_completer())
+    active_model_requests = 0
+    recent_timings = defaultdict(lambda: deque(maxlen=100))
+    request_counts = defaultdict(int)
+
+    @app.middleware("http")
+    async def protect_and_measure(request: Request, call_next):
+        nonlocal active_model_requests
+        path = request.url.path.rstrip("/")
+        model_request = request.method == "POST" and path in MODEL_ENDPOINTS
+        start = time.perf_counter()
+        if model_request and active_model_requests >= MAX_MODEL_REQUESTS:
+            response = JSONResponse(
+                {"detail": "Analysis is busy. Try again in a few seconds."},
+                status_code=429, headers={"Retry-After": "8"},
+            )
+        else:
+            active_model_requests += int(model_request)
+            try:
+                response = await call_next(request)
+            finally:
+                active_model_requests -= int(model_request)
+
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        if path.startswith("/api/"):
+            content = path == "/api/content" and response.status_code == 200
+            response.headers["Cache-Control"] = "public, max-age=300" if content else "no-store"
+            elapsed = (time.perf_counter() - start) * 1000
+            response.headers["Server-Timing"] = f"app;dur={elapsed:.1f}"
+            route = path if model_request else getattr(request.scope.get("route"), "path", "unmatched")
+            method = request.method if request.method in {"GET", "HEAD", "POST", "DELETE", "OPTIONS"} else "OTHER"
+            key = (method, route)
+            timings = recent_timings[key]
+            timings.append(elapsed)
+            request_counts[key] += 1
+            if response.status_code >= 500 or model_request or request_counts[key] % 20 == 0:
+                p95 = sorted(timings)[math.ceil(len(timings) * 0.95) - 1]
+                log.info("%s", json.dumps({
+                    "event": "api_request", "method": method, "route": route,
+                    "status": response.status_code, "duration_ms": round(elapsed, 1),
+                    "p95_ms": round(p95, 1), "samples": len(timings),
+                }))
+        return response
 
     @app.get("/api/health")
     def health() -> dict:
@@ -162,8 +218,8 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
         return Response(out.getvalue(), media_type="image/svg+xml")
 
     @app.post("/api/live/{code}/answers")
-    def live_answer(code: str, body: LiveAnswer) -> dict:
-        student = live_call(live.submit_answer, code, body.answer)
+    def live_answer(code: str, body: InitialLiveAnswer) -> dict:
+        student = live_call(live.submit_answer, code, body.answer, body.submission_key)
         return {"student_id": student.id, "label": student.label}
 
     @app.get("/api/live/{code}/students/{student_id}")
@@ -196,8 +252,13 @@ def create_app(get_completer=_env_completer, live: LiveClass | None = None) -> F
     def live_follow_up(code: str, x_teacher_token: str | None = Header(default=None)) -> dict:
         return {"sent": live_call(live.send_follow_up, code, x_teacher_token)}
 
+    @app.delete("/api/live/{code}", status_code=204)
+    def live_end(code: str, x_teacher_token: str | None = Header(default=None)) -> Response:
+        live_call(live.end, code, x_teacher_token)
+        return Response(status_code=204)
+
     if WEB_DIST.is_dir():
-        app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
+        app.mount("/", GZipMiddleware(WebAssets(directory=WEB_DIST, html=True)), name="web")
 
     return app
 

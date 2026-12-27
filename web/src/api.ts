@@ -45,12 +45,14 @@ function detailOf(body: unknown): string | null {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  let text: string;
   try {
     response = await fetch(path, init);
+    text = await response.text();
   } catch {
     throw new ApiError('The server could not be reached. Check your connection and try again.');
   }
-  const text = await response.text();
+  if (response.status === 204) return undefined as T;
   let body: unknown = null;
   try {
     body = text ? JSON.parse(text) : null;
@@ -65,6 +67,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const getContent = () => request<Content>('/api/content');
+
+export function poll(tick: () => Promise<void>, interval: number) {
+  let stopped = false;
+  let timer = 0;
+  async function next() {
+    try {
+      await tick();
+    } finally {
+      if (!stopped) timer = window.setTimeout(next, interval);
+    }
+  }
+  void next();
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+  };
+}
 
 export type AnswerKey = { answer: string; sound_reasoning: string };
 
@@ -93,10 +112,10 @@ const postJson = (body: unknown): RequestInit => ({
 const codePath = (code: string) => `/api/live/${encodeURIComponent(code.trim().toUpperCase())}`;
 
 export const getLive = (code: string) => request<LivePublic>(codePath(code));
-export const sendLiveAnswer = (code: string, answer: string) =>
-  request<{ student_id: string; label: string }>(`${codePath(code)}/answers`, postJson({ answer }));
+export const sendLiveAnswer = (code: string, answer: string, submissionKey: string) =>
+  request<{ student_id: string; label: string }>(`${codePath(code)}/answers`, postJson({ answer, submission_key: submissionKey }));
 export const getLiveStudent = (code: string, id: string) =>
-  request<LiveStudent>(`${codePath(code)}/students/${encodeURIComponent(id)}`);
+  request<LiveStudent>(`${codePath(code)}/students/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(9000) });
 export const sendLiveFollowUp = (code: string, id: string, answer: string) =>
   request<{ ok: true }>(`${codePath(code)}/students/${encodeURIComponent(id)}/follow-up`, postJson({ answer }));
 
@@ -124,9 +143,11 @@ const teacherInit = (token: string, init: RequestInit = {}): RequestInit => ({
 export const startLive = (questionId: string) =>
   request<{ code: string; teacher_token: string; max_students: number; join_url: string }>('/api/live', postJson({ question_id: questionId }));
 export const getLiveTeacher = (code: string, token: string) =>
-  request<LiveTeacherView>(`${codePath(code)}/teacher`, teacherInit(token));
+  request<LiveTeacherView>(`${codePath(code)}/teacher`, teacherInit(token, { signal: AbortSignal.timeout(9000) }));
 export const sendLiveFollowUps = (code: string, token: string) =>
   request<{ sent: number }>(`${codePath(code)}/follow-up`, teacherInit(token, { method: 'POST' }));
+export const endLive = (code: string, token: string) =>
+  request<void>(codePath(code), teacherInit(token, { method: 'DELETE', signal: AbortSignal.timeout(9000) }));
 export const liveQrPath = (code: string) => `${codePath(code)}/qr.svg`;
 
 export type FollowUpVerdict = 'fixed' | 'still_there' | 'needs_reasoning';
